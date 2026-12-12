@@ -1,6 +1,6 @@
 # Overcommit
 
-An offline real-time strategy game for Linux. Command the red bell spirits against 7–11 independent rivals. The last sanctuary standing wins.
+An offline real-time strategy game for Linux. Choose 1–11 rivals on the main menu and command the red bell spirits. The last sanctuary standing wins.
 
 ![Overcommit gameplay](docs/battle.png)
 

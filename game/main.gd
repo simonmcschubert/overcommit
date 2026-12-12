@@ -132,7 +132,7 @@ func _action(id: String) -> void:
 		"back":
 			ui.mode = ui.previous_mode
 		"plus", "minus":
-			ui.bots = clampi(ui.bots + (1 if id == "plus" else -1), 7, 11)
+			ui.bots += 1 if id == "plus" else -1
 			ui.save()
 		"sound":
 			ui.sound = not ui.sound

@@ -23,7 +23,9 @@ var previous_mode := Mode.TITLE
 var game: Battle
 var board: Battlefield
 var profile := ConfigFile.new()
-var bots := 9
+var bots := 9:
+	set(value):
+		bots = clampi(value, 1, 11)
 var sound := true
 var buttons := {}
 var hints := {}
@@ -41,7 +43,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
 	profile.load("user://settings.cfg")
-	bots = clampi(profile.get_value("settings", "bots", bots), 7, 11)
+	bots = profile.get_value("settings", "bots", bots)
 	sound = profile.get_value("settings", "sound", true)
 
 func save() -> void:
@@ -130,7 +132,7 @@ func _menu() -> void:
 		_text("Protect the sun. Be the last sanctuary standing.", Vector2(center.x - 255, center.y - 90), 18, MUTED, 510)
 		_button("minus", "−", Rect2(left,center.y - 61,54,46))
 		_button("plus", "+", Rect2(left+358,center.y - 61,54,46))
-		_text("%d rivals" % bots,Vector2(left,center.y - 31),22,LIGHT,412,true)
+		_text("1 rival" if bots == 1 else "%d rivals" % bots,Vector2(left,center.y - 31),22,LIGHT,412,true)
 	else:
 		_text("%s   ·   %d sanctuaries standing" % [_clock(), game.remaining], Vector2(left,center.y - 70), 19, MUTED, 412)
 	var title_button := "Begin battle" if mode == Mode.TITLE else ("Play again" if mode == Mode.RESULTS else "Resume")
