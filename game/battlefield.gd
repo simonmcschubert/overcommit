@@ -357,16 +357,25 @@ func _paint_details() -> void:
 		var p := pos(me.rally)
 		details.draw_line(p, p + Vector2.UP * 38, Color.WHITE, 2.0)
 		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], PALETTE[0])
+	draw_order(details,pos(order_at))
+
+# Echo the same destination on the minimap without obscuring its objective.
+func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> void:
 	var age := game.elapsed + alpha * Battle.DT - order_time
-	if age < 0.65:
-		var center := pos(order_at)
-		var fade := minf(1.0,(0.65-age)*3)
-		var radius := 14 + 23 * exp(-age*10)
-		for i in 4:
-			var dir := Vector2.from_angle(i*PI/2)
-			var p := center + radius*dir
-			var side := dir.orthogonal()*6
-			var mark := PackedVector2Array([p+dir*6-side,p,p+dir*6+side])
-			details.draw_polyline(mark,Color(INK,fade),5,true)
-			details.draw_polyline(mark,Color(CANDLE,fade),3,true)
-		details.draw_arc(center,8+age*38,0,TAU,36,Color(CANDLE,fade),2,true)
+	if age >= 0.65:
+		return
+	var mini := bounds.has_area()
+	var fade := minf(1.0,(0.65-age)*3)
+	var radius := (9 + 12 * exp(-age*10)) if mini else (14 + 23 * exp(-age*10))
+	for i in 4:
+		var dir := Vector2.from_angle(i*PI/2)
+		var p := center + radius*dir
+		if mini and not bounds.grow(-6).has_point(p):
+			continue
+		var side := dir.orthogonal()*(4 if mini else 6)
+		var end := p + dir*(4 if mini else 6)
+		var mark := PackedVector2Array([end-side,p,end+side])
+		canvas.draw_polyline(mark,Color(INK,fade),4 if mini else 5,true)
+		canvas.draw_polyline(mark,Color(CANDLE,fade),2 if mini else 3,true)
+	if not mini:
+		canvas.draw_arc(center,8+age*38,0,TAU,36,Color(CANDLE,fade),2,true)

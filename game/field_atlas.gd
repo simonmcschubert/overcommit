@@ -235,6 +235,7 @@ func draw(board: Battlefield, bounds: Rect2) -> void:
 			_sanctuary(h, defenders[h.id])
 	for well in game.field.wells:
 		_ring(well, board)
+	board.draw_order(canvas,_point(board.order_at),area)
 	_raids(game)
 	if not area.has_point(pointer):
 		hint = ""

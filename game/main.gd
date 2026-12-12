@@ -172,6 +172,7 @@ func _action(id: String, shift := false) -> void:
 			_focus(game.houses[0].home)
 		"X":
 			ui.pending = ""
+			board.order_time = -1.0
 			game.recall_all(game.houses[0])
 			sounds.play(294)
 			ui.flash("Returning home   ·   Rally reset")
@@ -260,6 +261,7 @@ func _command(pixel: Vector2, id: String) -> void:
 	else:
 		var sent := game.dispatch(GameUI.SEND[id], at)
 		if sent == 0:
+			board.order_time = -1.0
 			ui.flash("No spirits available for " + GameUI.COMMANDS[id][0], 1.5)
 			return
 		ui.flash("%s   ·   %d sent" % [GameUI.COMMANDS[id][0], sent], 1.2)

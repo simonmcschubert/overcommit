@@ -950,8 +950,11 @@ func _battle_layout() -> void:
 	var target := ui.minimap.position + main.game.houses[1].home / Field.SIZE * ui.minimap.size
 	main._command(target,"3")
 	check(ui.notice.contains("5 sent"), "Sending through the minimap confirms the count")
+	check(main.board.order_at.distance_to(main.game.houses[1].home)<0.001 and main.board.order_time==main.game.elapsed,
+		"The minimap and battlefield mark the same successful order")
 	main._command(target,"3")
-	check(ui.notice.contains("No spirits available"), "A second dispatch explains the empty garrison")
+	check(ui.notice.contains("No spirits available") and main.board.order_time<0,
+		"A failed dispatch explains the empty garrison and clears the old marker")
 	main.start()
 	check(ui.danger_until==0 and ui.notice.is_empty(), "A new battle clears warnings and order feedback")
 	var house := main.game.houses[0]

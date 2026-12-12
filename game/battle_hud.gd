@@ -193,7 +193,7 @@ func _upgrades(h: House, at: Vector2, width: float) -> void:
 		_icon(i,point+Vector2(-16,-18),27,tone)
 		_left(str(h.levels[i]),point+Vector2(7,-18),18,IVORY,bold)
 		_text("Regen" if i==Stat.REGEN else House.STATS[i],point+Vector2(0,5),16)
-		coin(point+Vector2(-13,24),16,1.0 if count else 0.6)
+		coin(point+Vector2(-13,24),16,1.0 if count else 0.75)
 		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,24),16,GOLD if count else MUTED,bold)
 		if upcoming==i:
 			_diamond(Vector2(point.x,box.position.y),5)
@@ -307,10 +307,11 @@ func _map_labels() -> void:
 		_banner(anchor,label,Battlefield.well_color(well))
 
 func _reward(center: Vector2, caption: String, time := 0.0) -> void:
-	var fade := _label_opacity(Rect2(center-Vector2(46,34),Vector2(92,74)))
+	# Keep the rate visible when just the coin passes under a panel, or vice versa.
+	var fade := _label_opacity(Rect2(center-Vector2(17,33),Vector2(34,38)))
 	if fade > 0:
 		coin(center-Vector2(0,14+2*sin(time*4)),34,fade)
-		_banner(center+Vector2(0,21),caption,Battlefield.WELL_GOLD,null,fade)
+	_banner(center+Vector2(0,21),caption,Battlefield.WELL_GOLD)
 
 # Fade near the viewport and panel edges instead of clipping the text.
 func _label_opacity(box: Rect2) -> float:
@@ -323,7 +324,7 @@ func _label_opacity(box: Rect2) -> float:
 		gap = minf(gap,maxf(distance.x,distance.y))
 	return smoothstep(6,22,gap)
 
-func _banner(at: Vector2, label: String, color: Color, h: House = null, opacity := 1.0) -> void:
+func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 	if not Rect2(Vector2.ZERO,size).has_point(at):
 		return
 	var font := ThemeDB.fallback_font
@@ -332,7 +333,7 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null, opacity 
 	if h:
 		half = maxf(half,59)
 	var bounds := Rect2(at-Vector2(half,15),Vector2(2*half,56 if recharge else 34))
-	var fade := minf(opacity,_label_opacity(bounds))
+	var fade := _label_opacity(bounds)
 	if fade == 0:
 		return
 	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
