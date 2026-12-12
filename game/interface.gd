@@ -43,7 +43,10 @@ var origin := Vector2.ZERO
 var serif := SystemFont.new()
 var hovered := ""
 var result := ""
-var update_failed := false
+var updater := GameUpdater.new()
+
+func _init() -> void:
+	add_child(updater)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -172,12 +175,29 @@ func _settings() -> void:
 	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left,center.y - 106,200,50))
 	var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	_button("fullscreen", "Windowed" if fullscreen else "Fullscreen", Rect2(left+212,center.y - 106,200,50))
-	_button("update", "Download update", Rect2(left,center.y - 44,412,50))
-	_text("Latest Linux build from main", Vector2(left,center.y + 39),18,GOLD,412)
-	var hint := "Couldn’t open your browser." if update_failed else "Sign in to GitHub in your browser first."
-	_text(hint, Vector2(left,center.y + 66),16,MUTED,412)
-	_text("Quit, extract the archive and run install.sh.", Vector2(left,center.y + 90),16,MUTED,412)
-	_button("back", "Back", Rect2(left,center.y + 122,412,54), true)
+	var paused := previous_mode == Mode.PAUSE
+	var ready := updater.phase == GameUpdater.Phase.READY
+	var box := Rect2(left,center.y - 44,412,50)
+	if updater.busy():
+		_panel(box)
+		var bar := box.grow(-5)
+		var progress := updater.progress()
+		bar.size.x *= progress
+		draw_rect(bar, Color("79552d"))
+		var caption := updater.status
+		if updater.phase == GameUpdater.Phase.DOWNLOADING:
+			caption += "   %d%%" % int(progress * 100)
+		_text(caption, Vector2(left,center.y - 13),18,LIGHT,412)
+	else:
+		var label := "Update after battle" if paused else "Update and restart"
+		_button("update", "Cancel pending update" if ready else label, box)
+	_text(updater.build_label(), Vector2(left,center.y + 39),18,GOLD,412)
+	var hint := "Restarts when you return to the main menu." if paused or ready else "Restarts only if a new build is available."
+	if not updater.busy() and updater.status != "":
+		hint = updater.status
+	_text(hint, Vector2(left,center.y + 72),16,MUTED,412)
+	if updater.phase != GameUpdater.Phase.INSTALLING:
+		_button("back", "Cancel" if updater.busy() else "Back", Rect2(left,center.y + 122,412,54), true)
 
 func _help() -> void:
 	var corner := size / 2 - Vector2(398,367)

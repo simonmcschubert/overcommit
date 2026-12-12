@@ -17,6 +17,7 @@ func _run() -> void:
 	_bot_count()
 	_difficulty()
 	await _settings()
+	_updates()
 	_navigation()
 	_economy()
 	_wells()
@@ -83,6 +84,24 @@ func _settings() -> void:
 		main._input(event)
 		check(main.ui.mode == menu, "Escape returns to the menu that opened settings")
 	main.free()
+
+func _updates() -> void:
+	var path := "res://project.godot"
+	var size := FileAccess.open(path, FileAccess.READ).get_length()
+	var asset := {
+		"name": GameUpdater.ARCHIVE, "state": "uploaded", "label": "Build 42",
+		"size": size, "digest": "sha256:" + FileAccess.get_sha256(path)
+	}
+	var release := {"assets": [{"name": "other"}, asset]}
+	var package := GameUpdater._asset(JSON.parse_string(JSON.stringify(release)))
+	check(not package.is_empty() and GameUpdater._verified(path, package), "Accept the published Linux archive only when its checksum and size match")
+	asset.size += 1
+	check(not GameUpdater._verified(path, asset), "Reject a partial download")
+	asset.size = size
+	asset.digest = "sha256:" + "0".repeat(64)
+	check(not GameUpdater._verified(path, asset), "Reject a changed download before installation")
+	asset.digest = null
+	check(GameUpdater._asset(release).is_empty(), "Ignore releases without a checksum")
 
 func _navigation() -> void:
 	for seats in range(2, 13):

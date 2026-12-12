@@ -32,6 +32,7 @@ jobs:
 
       - name: Build and test
         run: |
+          sed -i "/^\[application\]$/a config/version=\"$GITHUB_RUN_NUMBER\"" project.godot
           ./linux/build.sh
           "$GODOT" --headless --script tests/run.gd
 
@@ -43,7 +44,7 @@ jobs:
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [ "$head" != "$GITHUB_SHA" ]; then exit 0; fi
 
-          archive=build/Overcommit-linux-x86_64.tar.gz
+          archive="build/Overcommit-linux-x86_64.tar.gz#Build $GITHUB_RUN_NUMBER"
           if gh release view main-build >/dev/null; then
             gh release upload main-build "$archive" --clobber
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/main-build" -f sha="$GITHUB_SHA"
