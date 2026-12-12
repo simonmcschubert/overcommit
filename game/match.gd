@@ -86,9 +86,8 @@ func recall_all(h: House) -> void:
 	order(h.army, h.home, Order.RETREAT)
 
 func _update_wells() -> void:
-	for h in houses:
-		h.well_guards.clear()
 	for well in field.wells:
+		var previous := well.owner
 		well.owner = Field.Well.EMPTY
 		var guard: Spirit
 		for h in houses:
@@ -101,10 +100,11 @@ func _update_wells() -> void:
 					break
 			if well.owner == Field.Well.CONTESTED:
 				break
+		# Keep held rings in capture order so the oldest ones pay first.
+		if previous >= 0 and previous != well.owner:
+			houses[previous].well_guards.erase(well)
 		if well.owner >= 0:
-			var guards := houses[well.owner].well_guards
-			if guards.size() < House.WELL_LIMIT:
-				guards[well] = guard
+			houses[well.owner].well_guards[well] = guard
 
 func _economy(h: House) -> void:
 	h.gold += h.income() * DT
@@ -123,7 +123,7 @@ func _siege(h: House, defender: House, damage: float) -> void:
 	var absorbed := minf(damage, defender.shield)
 	defender.shield -= absorbed
 	var actual := minf(damage - absorbed, defender.hp)
-	h.gold += actual * 20.0 / House.MAX_HP
+	h.gold += actual * House.STONE_GOLD / House.MAX_HP
 	defender.hp -= actual
 	if defender.hp <= 0:
 		remaining -= 1
@@ -338,7 +338,7 @@ func _bot(h: House) -> void:
 		h.reconsider = elapsed + 45
 	var group: Array[Spirit] = []
 	var reserve := int([3, 5, 2, 1][style]) if elapsed < 330 else 1
-	var sentries := h.well_guards.values()
+	var sentries := h.well_guards.values().slice(0, House.WELL_LIMIT)
 	for u in h.army:
 		if u in sentries:
 			continue

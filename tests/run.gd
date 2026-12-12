@@ -239,14 +239,21 @@ func _wells() -> void:
 	rival.army[0].hp = 0
 	sim.tick()
 	check(well.owner == Field.Well.EMPTY and rival.income() == 1, "Dead spirits cannot hold a well")
-	for i in 3:
-		h.army[i].pos = wells[i].center
-	sim.tick()
-	check(wells[2].owner == h.id and not h.well_guards.has(wells[2]) and h.income() == 2,
-		"Only two wells pay at once")
+	var rates := [1.5, 1.9, 2.2, 2.4, 2.4]
+	for i in rates.size():
+		var before := h.gold
+		h.army[i].pos = wells[4 - i].center
+		sim.tick()
+		check(is_equal_approx(h.income(), rates[i]) and is_equal_approx(h.gold - before, rates[i] * Battle.DT),
+			"Income with %d uncontested wells" % (i + 1))
+	check(h.well_guards.keys().find(wells[4]) == 0, "The first captured well keeps the highest rate")
 	h.army[0].pos = h.home
 	sim.tick()
-	check(h.well_guards.has(wells[2]) and h.income() == 2, "A spare well pays when another is lost")
+	check(h.well_guards.keys().find(wells[0]) == 3 and is_equal_approx(h.income(), 2.4),
+		"A spare well pays when another is lost")
+	h.army[1].pos = h.home
+	sim.tick()
+	check(is_equal_approx(h.income(), 2.2), "Three remaining wells pay the first three rates")
 
 func _patrol() -> void:
 	var sim := Battle.new(2, 781)
@@ -448,7 +455,7 @@ func _fight() -> void:
 	sim._siege(h,enemy,480)
 	check(is_equal_approx(h.gold,0.1) and enemy.hp == 960, "No shield bounty")
 	sim._siege(h,enemy,240)
-	check(is_equal_approx(h.gold,5.1), "Damage yields proportional credit")
+	check(is_equal_approx(h.gold,7.6), "A quarter of the stone earns 7.5 gold")
 	for i in 149:
 		sim._economy(enemy)
 	check(enemy.shield == 0, "Recharge delay")
@@ -456,7 +463,7 @@ func _fight() -> void:
 		sim._economy(enemy)
 	check(enemy.shield == 480 and enemy.hp == 720, "Only the shield recharges")
 	sim._siege(ally,enemy,2000)
-	check(is_equal_approx(ally.gold,15.1), "No overkill or final hit bonus")
+	check(is_equal_approx(ally.gold,22.6), "The remaining stone earns 22.5 gold with no overkill or final hit bonus")
 	check(sim.remaining == 7 and enemy.army[0].hp <= 0, "Defeated faction eliminated")
 
 func _endings() -> void:

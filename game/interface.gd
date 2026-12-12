@@ -211,8 +211,8 @@ func _help() -> void:
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
 	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,528),18,MUTED)
 	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,553),18,MUTED)
-	_text("Earn 1 gold/s plus a share of 20 gold for damaging enemy stone.",corner + Vector2(46,578),18,MUTED)
-	_text("Station a spirit in a ring for +0.5/s. Up to 2 uncontested rings pay.",corner + Vector2(46,603),18,GOLD)
+	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,578),18,MUTED)
+	_text("Guard up to 4 uncontested rings for +%.1f, +%.1f, +%.1f and +%.1f/s." % House.WELL_INCOME,corner + Vector2(46,603),18,GOLD)
 	_text("Levels cost %d gold each. Gains shrink past level %d in each stat." % [House.PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,628),18,MUTED)
 	_button("back","Back",Rect2(corner + Vector2(248,648),Vector2(300,54)),true)
 

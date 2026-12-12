@@ -121,6 +121,16 @@ static func well_color(well: Field.Well) -> Color:
 		return Color.WHITE
 	return PALETTE[well.owner] if well.owner >= 0 else WELL_GOLD
 
+func _well_label(well: Field.Well) -> String:
+	if well.owner == Field.Well.CONTESTED:
+		return "Contested"
+	var slot := game.houses[0].well_guards.size()
+	if well.owner >= 0:
+		slot = game.houses[well.owner].well_guards.keys().find(well)
+	if slot >= House.WELL_LIMIT:
+		return "At limit"
+	return "◆ +%.1f/s" % House.WELL_INCOME[slot]
+
 func _draw_well(well: Field.Well, scale_px: float) -> void:
 	var center := pos(well.center)
 	if not Rect2(Vector2.ZERO, size).grow(scale_px * 5).has_point(center):
@@ -137,11 +147,7 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 		draw_circle(rim[i], 5, Color("42240e"))
 		draw_circle(rim[i], 3, WELL_GOLD)
 	var font := ThemeDB.fallback_font
-	var label := "◆ +%.1f/s" % House.WELL_INCOME
-	if well.owner == Field.Well.CONTESTED:
-		label = "Contested"
-	elif well.owner >= 0 and not game.houses[well.owner].well_guards.has(well):
-		label = "At limit"
+	var label := _well_label(well)
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
 	var at := rim[12] - Vector2(width / 2, 1)
 	draw_rect(Rect2(at, Vector2(width, 25)), Color("24140ce6"))
