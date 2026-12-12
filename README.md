@@ -21,10 +21,21 @@ Choose **Settings → Update and restart** to get a newer build in one click. Th
 
 Every army starts with five identical spirits and can grow without limit. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
 
+Rivals draw a personality each match. **Aggressive** rivals attack early, **Defensive** rivals keep more spirits home, **Expansionists** send larger patrols to gold rings more often, and **Opportunists** look for exposed or damaged sanctuaries. Each favors a different mix of upgrades. Look below each rival sanctuary for its style.
+
 ## Command the spirits
 
+Point at the battlefield or minimap and press a number to send spirits immediately. These orders work with or without a selection and leave your selection and rally point intact.
+
+- **1 Push** sends everyone at home.
+- **2 Send half** sends half the spirits at home, rounded up.
+- **3 Surge** sends everyone at home and draws from every gold ring, leaving one spirit at each occupied ring.
+- **4 All in** sends every spirit, including guards and those already fighting.
+
+With nothing selected, **right click** uses Push. Click a numbered button to choose a different order for the next right click. The highlighted movement mode applies to both methods.
+
 - **WASD** pans. **Space** returns to the red hand.
-- **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **1–3** selects it.
+- **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **Shift + 1–3** selects it.
 - **Alt + 1–5** buys one level of the corresponding upgrade, from left to right.
 - **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
 - **R** moves selected spirits to the pointer without fighting until they arrive.
@@ -35,7 +46,9 @@ Every army starts with five identical spirits and can grow without limit. Before
 - On the minimap, left click or drag to pan. Use **E**, **R**, **C** or right click to give orders. All teams can see the whole battlefield.
 - **Esc** pauses. **F11** toggles fullscreen.
 
-Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The candle ring shows the shield, which starts recharging after 15 seconds without damage. Lost stone stays lost.
+Incoming warnings show how many spirits each rival has sent toward home. A white circle on the minimap marks the lead spirit. The estimated time to reach your sanctuary accounts for movement speed and planned detours. Fighting can delay arrival.
+
+Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The candle ring shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
 
 ## Upgrades
 
@@ -44,6 +57,8 @@ Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to
 Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of **30 gold per sanctuary**.
 
 Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
+
+Click **Auto** under one or two upgrades to buy them as you earn gold. Two active upgrades take turns. If you have gold saved, Auto buys one level per second. Click **Auto on** to stop buying that upgrade. Manual purchases remain available and each match starts with Auto off.
 
 Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels keep the same price and give progressively smaller gains. There is no level cap.
 

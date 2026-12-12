@@ -6,6 +6,7 @@ var pos: Vector2
 var previous: Vector2
 var hp: float
 var destination: Vector2
+var attacking_home := false
 var waypoints := PackedVector2Array()
 var rejoin := false
 var pursuit_origin: Vector2

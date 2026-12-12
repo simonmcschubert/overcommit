@@ -22,6 +22,11 @@ func _run() -> void:
 	_economy()
 	_wells()
 	_patrol()
+	_personalities()
+	_dispatch()
+	_dispatch_keys()
+	_auto_upgrades()
+	_danger()
 	_upgrade_shortcuts()
 	_builds()
 	_upgraded_combat()
@@ -266,6 +271,93 @@ func _patrol() -> void:
 			break
 	check(well.owner == 1 and sim.houses[1].income() == 1.5, "Bots take and earn from wells")
 
+func _personalities() -> void:
+	var sim := Battle.new(5, 414)
+	var repeat := Battle.new(5, 414)
+	var styles := {}
+	for h: House in sim.houses.slice(1):
+		styles[h.style] = true
+		check(h.style == repeat.houses[h.id].style, "Map seed reproduces rival styles")
+		h.gold = 6 * House.PRICE
+		sim._bot(h)
+		var patrol := h.army.filter(func(u): return not u.waypoints.is_empty())
+		check(patrol.size() == (3 if h.style == House.Style.EXPANSIONIST else 2), "Expansionists send larger patrols")
+		check(h.total_levels() == 6, "Each style spends the same budget")
+	check(styles.size() == 4, "All four styles appear before repeating")
+	var duelists := {}
+	for i in 12:
+		duelists[Battle.new(2, 20+i).houses[1].style] = true
+	check(duelists.size() > 1, "The duel opponent varies between maps")
+
+func _dispatch() -> void:
+	var sim := Battle.new(8, 781)
+	var h := sim.houses[0]
+	var rings := sim.field.wells
+	for well in rings.slice(0, 3):
+		for i in 2:
+			sim._spawn(h)
+			h.army.back().pos = well.center
+	sim.houses[1].army[0].pos = rings[2].center
+	sim._spawn(h)
+	var scout: Spirit = h.army.back()
+	scout.pos = sim.houses[1].home
+	sim._update_wells()
+	var push := sim.dispatch_group(Battle.Dispatch.PUSH)
+	check(push == h.army.slice(0, 5), "Push takes everyone at home and leaves all rings")
+	check(sim.dispatch_group(Battle.Dispatch.HALF).size() == 3, "Send half rounds up")
+	var surge := sim.dispatch_group(Battle.Dispatch.SURGE)
+	check(surge.size() == 8 and scout not in surge, "Surge takes home and ring reserves only")
+	sim.order(h.army, scout.pos)
+	sim.dispatch(Battle.Dispatch.SURGE, h.home, Order.ADVANCE)
+	for well in rings.slice(0, 3):
+		check(h.army.filter(func(u): return well.contains(u.destination)).size() == 1, "One stays even at a contested ring")
+	check(sim.dispatch_group(Battle.Dispatch.ALL_IN) == h.army, "All in takes guards and scouts too")
+
+func _auto_upgrades() -> void:
+	var sim := Battle.new(2, 79)
+	var h := sim.houses[0]
+	h.gold = 4 * House.PRICE
+	sim.tick()
+	check(h.total_levels() == 0, "Manual purchasing by default")
+	h.toggle_auto(Stat.HEALTH)
+	h.toggle_auto(Stat.SPAWN)
+	check(not h.toggle_auto(Stat.MOVE), "Two auto upgrades at most")
+	for i in 25:
+		sim.tick()
+	check(h.levels == [0,2,1,0,0] and h.whole_gold() == 8, "Auto upgrades spend savings gradually and alternate")
+	h.toggle_auto(Stat.HEALTH)
+	for i in 10:
+		sim.tick()
+	check(h.levels == [0,2,2,0,0], "One active priority keeps buying")
+	h.toggle_auto(Stat.SPAWN)
+	for i in 60:
+		sim.tick()
+	check(h.total_levels() == 4 and h.buy(Stat.MOVE), "Turning off auto leaves gold for manual purchases")
+
+func _danger() -> void:
+	var sim := Battle.new(2, 414)
+	var me := sim.houses[0]
+	var rival := sim.houses[1]
+	rival.think = 100
+	sim.order(rival.army, me.home, Order.ATTACK_MOVE)
+	sim.tick()
+	var wave := sim.incoming[rival.id]
+	check(wave.count == 5 and wave.eta > 0 and me.shield == House.MAX_SHIELD, "See the raid before the first hit")
+	rival.army[0].hp = 0
+	rival.levels[Stat.MOVE] = 50
+	sim.tick()
+	check(sim.incoming[rival.id].count == 4 and sim.incoming[rival.id].eta < wave.eta, "ETA and size update as a raid changes")
+	sim.recall_all(rival)
+	sim.tick()
+	check(sim.incoming.is_empty(), "Retreat clears the warning")
+	sim._siege(rival, me, 100)
+	check(me.shield_status() == "Recharge in 15s", "Shield delay starts on a hit")
+	for i in 160:
+		sim._economy(me)
+	check(me.shield_status() == "Full in 2s", "Recharging estimates time to full")
+	sim._siege(rival, me, 10)
+	check(me.shield_status() == "Recharge in 15s", "A fresh hit resets the delay")
+
 func _upgrade_shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()
 	main._ready()
@@ -315,6 +407,52 @@ func _commands() -> void:
 	for i in 60:
 		sim.tick()
 	check(not u.move_only and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
+
+func _dispatch_keys() -> void:
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.bells.enabled = false
+	main.ui.bots = 1
+	main.size = Vector2(1440, 960)
+	seed(414)
+	main.start()
+	var h := main.game.houses[0]
+	var u := h.army[0]
+	var key := InputEventKey.new()
+	key.pressed = true
+	main.board.selected.assign([u])
+	var well := main.game.field.wells[0]
+	main.ui.minimap = Rect2(main.get_local_mouse_position() - main.game.houses[1].home, Field.SIZE)
+	h.army[3].pos = well.center
+	h.army[4].pos = well.center
+	key.keycode = KEY_1
+	key.ctrl_pressed = true
+	main._input(key)
+	key.ctrl_pressed = false
+	for i in 4:
+		for spirit in h.army:
+			spirit.destination = spirit.pos
+			spirit.waypoints.clear()
+		key.keycode = KEY_1 + i
+		main._input(key)
+		var sent := h.army.filter(func(spirit): return spirit.destination.distance_to(main.game.houses[1].home) < 3)
+		check(sent.size() == [3,2,4,5][i], "Key %d orders at the minimap pointer" % (i + 1))
+		check(main.board.selected == [u], "Direct dispatch preserves selection")
+	main.board.selected.clear()
+	key.keycode = KEY_1
+	key.shift_pressed = true
+	main._input(key)
+	key.shift_pressed = false
+	check(main.board.selected == [u], "Ctrl saves and Shift recalls a group")
+	main.board.selected.clear()
+	h.army[1].waypoints.clear()
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = main.get_local_mouse_position()
+	main._input(click)
+	check(not h.army[1].waypoints.is_empty(), "Right click without a selection pushes from home")
+	main.free()
 
 func _shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()

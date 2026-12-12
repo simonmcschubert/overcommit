@@ -6,10 +6,15 @@ const MAX_SHIELD := 480.0
 const STONE_GOLD := 30
 const WELL_INCOME := [0.5, 0.4, 0.3, 0.2]
 const WELL_LIMIT := len(WELL_INCOME)
+const RECHARGE_DELAY := 15.0
+const RECHARGE_RATE := 48.0
+const HOME_RADIUS := 8.0
 const SPIRITS_PER_MINUTE := 12
 const PRICE := 6
 const BATCH := 5
 enum Stat { ATTACK, HEALTH, SPAWN, MOVE, CRIT }
+enum Style { AGGRESSIVE, DEFENSIVE, EXPANSIONIST, OPPORTUNIST }
+const STYLES := ["Aggressive", "Defensive", "Expansionist", "Opportunist"]
 const STATS := ["Attack rate", "Health", "Spawn rate", "Move speed", "Crit chance"]
 const PER_LEVEL := [0.010, 0.013, 0.009, 0.011, 0.010]
 const FULL_VALUE_LEVELS := 60
@@ -26,9 +31,12 @@ var spawn := 0.0
 var rally: Vector2
 var rally_order := Battle.Order.ATTACK_MOVE
 var levels: Array[int] = [0, 0, 0, 0, 0]
+var priorities: Array[int] = []
+var next_auto_buy := 0.0
 var army: Array[Spirit] = []
 var kills := 0
 var attackers := 0
+var style := Style.AGGRESSIVE
 var think := 0.0
 var raid := -1
 var next_wave := 0.0
@@ -61,6 +69,31 @@ func income() -> float:
 	for i in mini(well_guards.size(), WELL_LIMIT):
 		total += WELL_INCOME[i]
 	return total
+
+func at_home(unit: Spirit) -> bool:
+	return unit.pos.distance_squared_to(home) <= HOME_RADIUS * HOME_RADIUS
+
+func shield_status() -> String:
+	if shield >= MAX_SHIELD:
+		return ""
+	if since_hit < RECHARGE_DELAY:
+		return "Recharge in %ds" % ceili(RECHARGE_DELAY - since_hit)
+	return "Full in %ds" % ceili((MAX_SHIELD - shield) / RECHARGE_RATE)
+
+func toggle_auto(stat: int) -> bool:
+	if stat in priorities:
+		priorities.erase(stat)
+	elif priorities.size() < 2:
+		priorities.append(stat)
+	else:
+		return false
+	return true
+
+func auto_buy(now: float) -> void:
+	# Spend savings gradually so a second priority can be added before the bank empties.
+	if not priorities.is_empty() and now >= next_auto_buy and buy(priorities[0]):
+		priorities.append(priorities.pop_front())
+		next_auto_buy = now + 1.0
 
 func total_levels() -> int:
 	var total := 0

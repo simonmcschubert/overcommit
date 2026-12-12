@@ -26,6 +26,7 @@ var details := Node2D.new()
 var spirits := {}
 var flashes := []
 var command := Battle.Order.ADVANCE
+var dispatch := Battle.Dispatch.PUSH
 var last_command := Battle.Order.ATTACK_MOVE
 var order_at := Vector2.ZERO
 var order_time := -1.0
@@ -200,11 +201,12 @@ func _paint_details() -> void:
 		details.draw_rect(rect.grow(2), Color("241816"))
 		rect.size.x *= h.hp / House.MAX_HP
 		details.draw_rect(rect, PALETTE[h.id])
-		var title := "HOME" if h.id == 0 else str(h.id + 1)
+		var title := "HOME" if h.id == 0 else "%d · %s" % [h.id + 1, House.STYLES[h.style]]
 		var font := ThemeDB.fallback_font
-		var label := rect.position + Vector2(0, 25)
-		details.draw_string_outline(font, label, title, HORIZONTAL_ALIGNMENT_CENTER, 94, 14, 5, Color("191313"))
-		details.draw_string(font, label, title, HORIZONTAL_ALIGNMENT_CENTER, 94, 14, Color.WHITE)
+		var label := Vector2(at.x - 100, rect.position.y + 25)
+		_label(font, label, title, Color.WHITE)
+		if h.shield < House.MAX_SHIELD:
+			_label(font, label + Vector2(0, 19), h.shield_status(), CANDLE)
 	for u: Spirit in spirits:
 		if u.hp < game.houses[u.team].vitality() or u in selected:
 			var bar := Rect2(spirits[u] - Vector2(12, px * 0.75), Vector2(24, 3))
@@ -230,3 +232,7 @@ func _paint_details() -> void:
 	if game.elapsed - order_time < 0.7:
 		var ring := MOVE_COLOR if last_command == Battle.Order.MOVE_ONLY else CANDLE
 		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, ring, 2.5, true)
+
+func _label(font: Font, at: Vector2, caption: String, color: Color) -> void:
+	details.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 5, Color("191313"))
+	details.draw_string(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, color)

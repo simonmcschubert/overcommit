@@ -7,20 +7,31 @@ const LIGHT := Color("fff3db")
 const MUTED := Color("c2b49e")
 const DARK := Color("1b1716ed")
 const COVER := preload("res://art/moor.png")
+const SEND_HINTS := [
+	"All spirits at home",
+	"Half the spirits at home, rounded up",
+	"Home and rings, keeping one per ring",
+	"Every spirit, including those already fighting",
+]
 const SHORTCUTS := [
+	["1   Push", "Send everyone at home to the pointer"],
+	["2   Send half", "Send half from home, rounded up"],
+	["3   Surge", "Send from home and rings. Leave one per ring."],
+	["4   All in", "Send every spirit from across the map"],
 	["W A S D   /   Space", "Pan the battlefield  /  center on home"],
 	["Left click   /   Drag", "Select one spirit or draw a box around a group"],
 	["Q   /   X", "Select all  /  retreat everyone and reset rally"],
 	["E", "Move to the pointer, fighting along the way"],
 	["R", "Move to the pointer without stopping to fight"],
 	["C", "Rally new spirits at the pointer with attack-move"],
-	["Right click", "Use the highlighted order. Advance breaks contact first."],
+	["Right click", "Order selection or Push. Advance breaks contact first."],
 	["Shift + right click", "Move without fighting for this order only"],
-	["Ctrl + 1–3   /   1–3", "Save a group  /  recall a saved selection"],
+	["Ctrl / Shift + 1–3", "Save a group with Ctrl. Recall it with Shift."],
 	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
 	["Click an upgrade", "Buy one level. Shift + click buys up to five."],
+	["Auto", "Choose up to two upgrades. Click again to stop."],
 	["Select the hand", "Right click to set a rally point for new spirits"],
-	["Minimap", "Left click to pan  /  E, R, C or right click to order"],
+	["Minimap", "Pan with left click. All orders work here too."],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
 var mode := Mode.TITLE
@@ -201,20 +212,20 @@ func _settings() -> void:
 		_button("back", "Cancel" if updater.busy() else "Back", Rect2(left,center.y + 122,412,54), true)
 
 func _help() -> void:
-	var corner := size / 2 - Vector2(398,367)
-	_panel(Rect2(corner,Vector2(796,734)),Color("191415fc"),GOLD)
+	var corner := size / 2 - Vector2(398,427)
+	_panel(Rect2(corner,Vector2(796,854)),Color("191415fc"),GOLD)
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
 	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46,147 + 372.0 * i / SHORTCUTS.size())
+		var p := corner + Vector2(46,147 + 26 * i)
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
-	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,528),18,MUTED)
-	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,553),18,MUTED)
-	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,578),18,MUTED)
-	_text("Guard up to 4 uncontested rings for +%.1f, +%.1f, +%.1f and +%.1f/s." % House.WELL_INCOME,corner + Vector2(46,603),18,GOLD)
-	_text("Levels cost %d gold each. Gains shrink past level %d in each stat." % [House.PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,628),18,MUTED)
-	_button("back","Back",Rect2(corner + Vector2(248,648),Vector2(300,54)),true)
+	_text("Incoming times estimate the first arrival. Fighting can delay it.",corner + Vector2(46,648),18,MUTED)
+	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,673),18,MUTED)
+	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,698),18,MUTED)
+	_text("Guard up to 4 uncontested rings for +%.1f, +%.1f, +%.1f and +%.1f/s." % House.WELL_INCOME,corner + Vector2(46,723),18,GOLD)
+	_text("Levels cost %d gold each. Gains shrink past level %d in each stat." % [House.PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,748),18,MUTED)
+	_button("back","Back",Rect2(corner + Vector2(248,768),Vector2(300,54)),true)
 
 func _clock() -> String:
 	return "%02d:%02d" % [int(game.elapsed) / 60, int(game.elapsed) % 60]
@@ -232,19 +243,25 @@ func _hud() -> void:
 	_text(_clock(),Vector2(830,59),21,GOLD)
 	_button("pause","Pause   Esc",Rect2(size.x-156,18,136,54))
 	_map()
-	_panel(Rect2(20, bottom - 245, 270, 42))
+	_incoming()
+	var shield := h.shield_status()
+	var extra := 24 if shield else 0
+	_panel(Rect2(20, bottom - 245 - extra, 270, 42 + extra))
 	_text("Stone %d   ·   Shield %d" % [ceili(h.hp),ceili(h.shield)], Vector2(20,bottom-217), 17, LIGHT,270)
+	if shield:
+		_text(shield, Vector2(20,bottom-242), 17, GOLD,270)
 	var right := size.x - 20
-	_button("all","All   Q",Rect2(right-636,bottom-158,116,48))
-	_button("home","Home   Space",Rect2(right-511,bottom-158,164,48))
-	_button("recall","Retreat   X",Rect2(right-338,bottom-158,164,48))
-	_button("help","Controls",Rect2(right-165,bottom-158,165,48))
+	_button("all","Select all   Q",Rect2(right-636,bottom-198,146,42))
+	_button("home","Home   Space",Rect2(right-481,bottom-198,164,42))
+	_button("recall","Retreat   X",Rect2(right-308,bottom-198,150,42))
+	_button("help","Controls",Rect2(right-149,bottom-198,149,42))
 	var count := h.affordable(House.BATCH if Input.is_key_pressed(KEY_SHIFT) else 1)
 	_orders(h, bottom, count)
 	_upgrades(h, bottom, right, count)
 	if game.elapsed < expires:
-		_panel(Rect2(size.x/2-240,105,480,48))
-		_text(notice,Vector2(size.x/2-240,136),19,GOLD,480)
+		var x := minf(size.x/2-240, size.x-990) if game.incoming.size() > 2 else size.x/2-240
+		_panel(Rect2(x,105,480,48))
+		_text(notice,Vector2(x,136),19,GOLD,480)
 	if dragging:
 		var r := Rect2(origin,get_local_mouse_position()-origin).abs()
 		draw_rect(r, Color(1,0.9,0.5,0.16))
@@ -253,11 +270,18 @@ func _hud() -> void:
 func _orders(h: House, bottom: float, count: int) -> void:
 	var left := 304.0
 	var width := 466.0
-	_button("advance", "Advance", Rect2(left, bottom-158, 136, 48), board.command == Battle.Order.ADVANCE)
-	_button("attack_move", "Attack-move", Rect2(left+146, bottom-158, 164, 48), board.command == Battle.Order.ATTACK_MOVE)
-	_button("move_only", "Move only", Rect2(left+320, bottom-158, 146, 48), board.command == Battle.Order.MOVE_ONLY)
-	var title := "Select spirits or the red hand"
-	var hint := "Shift + right click to move without fighting"
+	var quick := not board.base_selected and board.selected.is_empty()
+	var x := left
+	for i in Battle.DISPATCH_NAMES.size():
+		var text := "%d  %s" % [i + 1, Battle.DISPATCH_NAMES[i]]
+		var button_width := 130 if i == Battle.Dispatch.HALF else 102
+		_button("send" + str(i), text, Rect2(x, bottom-198, button_width, 42), quick and board.dispatch == i)
+		x += button_width + 10
+	_button("advance", "Advance", Rect2(left, bottom-148, 136, 42), board.command == Battle.Order.ADVANCE)
+	_button("attack_move", "Attack-move", Rect2(left+146, bottom-148, 164, 42), board.command == Battle.Order.ATTACK_MOVE)
+	_button("move_only", "Move only", Rect2(left+320, bottom-148, 146, 42), board.command == Battle.Order.MOVE_ONLY)
+	var title := ""
+	var hint := ""
 	if board.base_selected:
 		title = "Right click to rally new spirits"
 		if h.rally == h.home:
@@ -267,6 +291,10 @@ func _orders(h: House, bottom: float, count: int) -> void:
 	elif not board.selected.is_empty():
 		title = "%d selected   ·   Right click to order" % board.selected.size()
 		hint = "E attack-move   ·   R move only   ·   X retreat"
+	if quick or hovered.begins_with("send"):
+		var kind := int(hovered.right(1)) if hovered.begins_with("send") else board.dispatch
+		title = "%s   ·   Right click to send %d" % [Battle.DISPATCH_NAMES[kind], game.dispatch_group(kind).size()]
+		hint = SEND_HINTS[kind]
 	if hovered.begins_with("buy"):
 		var stat := int(hovered.right(1))
 		var after := h.bonus(stat, maxi(1, count))
@@ -274,6 +302,9 @@ func _orders(h: House, bottom: float, count: int) -> void:
 		hint = "Shift + click buys up to %d levels" % House.BATCH
 		if count > 1:
 			hint = "Buy %d levels for %d gold" % [count, count*House.PRICE]
+	elif hovered.begins_with("auto"):
+		title = "Auto upgrades   ·   %d of 2 active" % h.priorities.size()
+		hint = "Alternate between two. Click again to stop."
 	elif hovered == "advance":
 		hint = "Break contact briefly, then fight along the way"
 	elif hovered == "attack_move":
@@ -286,7 +317,7 @@ func _orders(h: House, bottom: float, count: int) -> void:
 
 func _upgrades(h: House, bottom: float, right: float, count: int) -> void:
 	for i in House.STATS.size():
-		var box := Rect2(right - 636 + 129 * i, bottom-100,120,100)
+		var box := Rect2(right - 636 + 129 * i, bottom-148,120,100)
 		var id := "buy" + str(i)
 		buttons[id] = box
 		_panel(box, Color("443428") if hovered == id else DARK, GOLD if count else Color("886f56"))
@@ -296,6 +327,22 @@ func _upgrades(h: House, bottom: float, right: float, count: int) -> void:
 		_text(bonus if i == House.Stat.CRIT else "+" + bonus, box.position+Vector2(0,66), 20, GOLD, 120)
 		var cost := "Lv %d    ◆ %d" % [h.levels[i], maxi(1, count)*House.PRICE]
 		_text(cost, box.position+Vector2(0,87), 16, GOLD if count else MUTED, 120)
+		var active := i in h.priorities
+		_button("auto" + str(i), "Auto on" if active else "Auto", Rect2(box.position.x, bottom-40,120,40), active)
+
+func _incoming() -> void:
+	var y := 18
+	for team in game.incoming:
+		var wave := game.incoming[team]
+		var color: Color = Battlefield.PALETTE[team]
+		var at := Vector2(size.x - 496, y)
+		_panel(Rect2(at, Vector2(326, 46)), Color("38191af5"), Color("f9916b"))
+		draw_circle(at + Vector2(19,23), 6, color)
+		var status := "at home" if wave.eta <= 0 else "incoming in ~%ds" % ceili(wave.eta)
+		_text("Rival %d   ·   %d %s" % [team + 1, wave.count, status], at + Vector2(33,29), 17)
+		var front := minimap.position + wave.front * minimap.size / Field.SIZE
+		draw_circle(front, 7, Color.WHITE, false, 1.5, true)
+		y += 52
 
 func _map() -> void:
 	minimap = Rect2(26,size.y-212,258,186)

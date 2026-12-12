@@ -26,7 +26,7 @@ func start() -> void:
 	ui.board = board
 	ui.game = game
 	ui.mode = Mode.PLAY
-	ui.flash("Q select all   ·   E attack-move   ·   R move   ·   C rally", 5)
+	ui.flash("Point and press 1 to send everyone at home", 5)
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
@@ -104,13 +104,16 @@ func _key(event: InputEventKey) -> void:
 			KEY_R: _command(get_local_mouse_position(), Battle.Order.MOVE_ONLY)
 			KEY_C: _command(get_local_mouse_position(), Battle.Order.ATTACK_MOVE, true)
 			KEY_X: _action("recall")
-			KEY_1, KEY_2, KEY_3:
+			KEY_1, KEY_2, KEY_3, KEY_4:
 				var slot := int(key) - KEY_1
-				if event.ctrl_pressed:
+				if event.get_modifiers_mask() == 0:
+					_command(get_local_mouse_position(), board.command, false, slot)
+				elif slot < groups.size() and event.get_modifiers_mask() == KEY_MASK_CTRL:
 					groups[slot] = board.selected.duplicate()
 					ui.flash("Saved group %d" % (slot+1))
-				else:
+				elif slot < groups.size() and event.get_modifiers_mask() == KEY_MASK_SHIFT:
 					board.base_selected = false
+					board.dispatch = Battle.Dispatch.PUSH
 					board.selected.clear()
 					for unit in groups[slot]:
 						if unit.hp > 0:
@@ -172,15 +175,25 @@ func _action(id: String, shift := false) -> void:
 			board.command = Battle.Order.MOVE_ONLY
 		"all":
 			board.base_selected = false
+			board.dispatch = Battle.Dispatch.PUSH
 			board.selected.assign(game.houses[0].army)
 		"home":
 			_focus(game.houses[0].home)
 		"recall":
+			board.dispatch = Battle.Dispatch.PUSH
 			game.recall_all(game.houses[0])
 			bells.play(294)
 			ui.flash("Returning home   ·   Rally reset")
 		_:
-			if id.begins_with("buy"):
+			if id.begins_with("send"):
+				board.selected.clear()
+				board.base_selected = false
+				board.dispatch = int(id.right(1)) as Battle.Dispatch
+				ui.flash("Right click to send   ·   " + Battle.DISPATCH_NAMES[board.dispatch])
+			elif id.begins_with("auto"):
+				if not game.houses[0].toggle_auto(int(id.right(1))):
+					ui.flash("Turn off one of your two auto upgrades first")
+			elif id.begins_with("buy"):
 				var stat := int(id.right(1))
 				var h := game.houses[0]
 				if h.buy(stat, House.BATCH if shift else 1):
@@ -200,7 +213,9 @@ func _map_point(pixel: Vector2) -> Vector2:
 func _mouse(event: InputEventMouseButton) -> void:
 	var p := event.position
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and ui.mode == Mode.PLAY:
-		_command(p, Battle.Order.MOVE_ONLY if event.shift_pressed else board.command, board.base_selected)
+		var mode := Battle.Order.MOVE_ONLY if event.shift_pressed else board.command
+		var dispatch := board.dispatch if board.selected.is_empty() and not board.base_selected else -1
+		_command(p, mode, board.base_selected, dispatch)
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -226,6 +241,7 @@ func _mouse(event: InputEventMouseButton) -> void:
 func _select(pixel: Vector2) -> void:
 	board.selected.clear()
 	board.base_selected = false
+	board.dispatch = Battle.Dispatch.PUSH
 	var drag := Rect2(ui.origin, pixel - ui.origin).abs()
 	var me := game.houses[0]
 	if drag.size.length() > 7:
@@ -243,7 +259,7 @@ func _select(pixel: Vector2) -> void:
 	if board.selected.is_empty():
 		board.base_selected = board.on_hand(me,pixel)
 
-func _command(pixel: Vector2, mode: Battle.Order, rally := false) -> void:
+func _command(pixel: Vector2, mode: Battle.Order, rally := false, dispatch := -1) -> void:
 	if ui.hit(pixel) != "":
 		return
 	var mini := ui.minimap.has_point(pixel)
@@ -259,6 +275,13 @@ func _command(pixel: Vector2, mode: Battle.Order, rally := false) -> void:
 		me.rally = me.home if at.distance_to(me.home) < 3.5 else at
 		me.rally_order = mode if me.rally != me.home and mode == Battle.Order.MOVE_ONLY else Battle.Order.ATTACK_MOVE
 		ui.flash("Rally at home" if me.rally == me.home else "Rally point set")
+	elif dispatch >= 0:
+		var sent := game.dispatch(dispatch, at, mode)
+		board.dispatch = Battle.Dispatch.PUSH
+		if sent == 0:
+			ui.flash("No spirits available for " + Battle.DISPATCH_NAMES[dispatch], 1.5)
+			return
+		ui.flash("%s   ·   %d sent" % [Battle.DISPATCH_NAMES[dispatch], sent], 1.2)
 	elif not board.selected.is_empty():
 		game.order(board.selected, at, mode)
 	else:
