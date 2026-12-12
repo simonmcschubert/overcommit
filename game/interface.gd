@@ -7,6 +7,7 @@ const LIGHT := Color("fff3db")
 const MUTED := Color("c2b49e")
 const DARK := Color("1b1716ed")
 const COVER := preload("res://art/moor.png")
+const BATTLE_CURSOR := preload("res://art/battle_cursor.svg")
 const SEND_HINTS := [
 	"All spirits at home",
 	"Half the spirits at home, rounded up",
@@ -63,11 +64,15 @@ func _init() -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	Input.set_custom_mouse_cursor(BATTLE_CURSOR, Input.CURSOR_CROSS, Vector2(26, 26))
 	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
 	profile.load("user://settings.cfg")
 	bots = profile.get_value("settings", "bots", bots)
 	difficulty = profile.get_value("settings", "difficulty", difficulty)
 	sound = profile.get_value("settings", "sound", true)
+
+func _exit_tree() -> void:
+	Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)
 
 func save() -> void:
 	profile.set_value("settings", "bots", bots)
@@ -97,7 +102,10 @@ func hit(point: Vector2) -> String:
 
 func _process(_delta: float) -> void:
 	hovered = hit(get_local_mouse_position())
-	mouse_default_cursor_shape = CURSOR_POINTING_HAND if hovered != "" else CURSOR_ARROW
+	if hovered != "":
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	else:
+		mouse_default_cursor_shape = CURSOR_CROSS if mode == Mode.PLAY else CURSOR_ARROW
 	queue_redraw()
 
 func _text(caption: String, at: Vector2, height: int, color := LIGHT, width := -1.0, fancy := false) -> void:
