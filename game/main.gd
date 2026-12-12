@@ -199,7 +199,7 @@ func _action(id: String, shift := false) -> void:
 				if h.buy(stat, House.BATCH if shift else 1):
 					bells.play(784)
 				else:
-					ui.flash("Need %d gold for an upgrade" % House.PRICE, 1.2)
+					ui.flash("Need %d gold for %s" % [h.price(stat), House.STATS[stat]], 1.2)
 	if ui.mode != Mode.PLAY:
 		panning = false
 		ui.dragging = false

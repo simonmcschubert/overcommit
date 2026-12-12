@@ -21,6 +21,7 @@ func _run() -> void:
 	_navigation()
 	_economy()
 	_army_limits()
+	_upgrade_prices()
 	_wells()
 	_patrol()
 	_personalities()
@@ -149,12 +150,12 @@ func _economy() -> void:
 	check(h.army.size() == 6 and is_equal_approx(h.gold, 5.1), "Spawning and income")
 	check(h.army.back().destination.distance_to(h.rally) < 1.5, "New unit follows rally")
 	check(h.army.back().move_only, "Rally retains move-only order")
-	h.gold = House.PRICE * 3 + 0.5
+	h.gold = 18.5
 	h.army[0].hp -= 10
 	check(h.buy(Stat.HEALTH, House.BATCH), "Buy a partial batch")
 	check(h.levels[Stat.HEALTH] == 3 and h.gold == 0.5, "Charge only for affordable levels")
 	check(is_equal_approx(h.army[0].hp, h.vitality() - 10), "Health preserves missing hit points")
-	h.gold = House.PRICE * 20
+	h.gold = h.cost(Stat.SPAWN, 20)
 	check(h.buy(Stat.SPAWN, 20) and h.interval() < 5, "Faster spawns")
 	for i in 2500:
 		sim._economy(h)
@@ -164,7 +165,7 @@ func _economy() -> void:
 	sim = Battle.new(2, 781)
 	var normal := sim.houses[0]
 	var fast := sim.houses[1]
-	fast.gold = House.PRICE * 20
+	fast.gold = fast.cost(Stat.SPAWN, 20)
 	fast.buy(Stat.SPAWN, 20)
 	for i in 500:
 		sim._economy(normal)
@@ -198,17 +199,51 @@ func _army_limits() -> void:
 		sim._economy(h)
 		check(is_equal_approx(h.spawn - progress, full_step * 0.02), "Spawning resumes after a loss")
 
+func _upgrade_prices() -> void:
+	var sim := Battle.new(5, 781)
+	var h := sim.houses[0]
+	h.gold = 24
+	check(h.buy(Stat.HEALTH, 4) and h.gold == 0, "Opening levels cost six gold each")
+	check(h.price(Stat.HEALTH) == 6 and h.cost(Stat.HEALTH, 5) == 34, "Level five costs six, then seven each")
+	h.gold = 33.5
+	check(h.affordable(Stat.HEALTH, 5) == 4 and h.affordable(Stat.SPAWN, 5) == 5, "Batch preview depends on the stat")
+	check(h.buy(Stat.HEALTH, 5) and h.levels[Stat.HEALTH] == 8 and h.gold == 6.5, "Partial batch crosses a price increase")
+	check(not h.buy(Stat.HEALTH) and h.gold == 6.5, "Wait for the full next price")
+	check(h.buy(Stat.SPAWN) and h.gold == 0.5, "Other stats still start at six")
+	h.gold = 14
+	check(h.buy(Stat.HEALTH, 2) and h.gold == 0 and h.price(Stat.HEALTH) == 8, "Price rises again after ten levels")
+
+	h.toggle_auto(Stat.HEALTH)
+	h.toggle_auto(Stat.SPAWN)
+	h.gold = 7
+	h.auto_buy(0)
+	check(h.gold == 7 and h.priorities[0] == Stat.HEALTH, "Auto waits for its turn even if the other stat costs less")
+	h.gold += 1
+	h.auto_buy(1)
+	check(h.levels[Stat.HEALTH] == 11 and h.gold == 0 and h.priorities[0] == Stat.SPAWN, "Auto pays the new price before alternating")
+
+	var bot := sim.houses[1]
+	bot.style = House.Style.OPPORTUNIST
+	bot.levels[Stat.HEALTH] = 5
+	bot.gold = 6
+	sim._bot(bot)
+	check(bot.levels[Stat.HEALTH] == 5 and bot.gold == 6, "Bot saves for its next health upgrade")
+	bot.gold += 1
+	sim._bot(bot)
+	check(bot.levels[Stat.HEALTH] == 6 and bot.gold == 0, "Bot pays the same increased price")
+
 func _builds() -> void:
 	var sim := Battle.new(8, 765)
 	for h in sim.houses:
 		for i in 6000:
 			sim._economy(h)
-			if h.affordable(1):
-				# Five single-stat builds, a pair, and balanced builds.
-				var stat := h.id if h.id < 5 else h.total_levels() % (2 if h.id == 5 else 5)
-				check(h.buy(stat), "Continuous upgrades")
-		check(h.total_levels() == 100, "Ten minutes of passive income buys 100 levels")
+			# Spend ten minutes of passive income on one, two or all five stats.
+			var stat := h.id if h.id < 5 else h.total_levels() % (2 if h.id == 5 else 5)
+			h.buy(stat)
 		if h.id < 5:
+			check(h.levels[h.id] == 54 and is_equal_approx(h.gold, 11), "Single-stat build")
+			h.gold = h.cost(h.id, 46)
+			h.buy(h.id, 46)
 			check(h.levels[h.id] == 100, "Specialize without a level cap")
 			var fresh := House.new(0, Vector2.ZERO)
 			var start := fresh.bonus(h.id, 1)
@@ -216,9 +251,9 @@ func _builds() -> void:
 			var next := h.bonus(h.id, 1) - h.bonus(h.id)
 			check(0 < next and next < start and start < 0.02, "Small, diminishing gains")
 		elif h.id == 5:
-			check(h.levels == [50, 50, 0, 0, 0], "Dual focus")
+			check(h.levels == [34, 33, 0, 0, 0] and is_equal_approx(h.gold, 6), "Dual focus")
 		else:
-			check(h.levels == [20, 20, 20, 20, 20], "Balanced build")
+			check(h.levels == [17, 17, 17, 16, 16] and is_equal_approx(h.gold, 3), "Balanced build")
 	check(sim.houses[4].bonus(Stat.CRIT, 1000) < 1.0, "Critical chance stays below 100%")
 
 func _upgraded_combat() -> void:
@@ -226,8 +261,8 @@ func _upgraded_combat() -> void:
 	var h := sim.houses[0]
 	var u := h.army[0]
 	var enemy := sim.houses[1].army[0]
-	h.gold = 300 * House.PRICE
 	for stat in [Stat.MOVE, Stat.ATTACK, Stat.CRIT]:
+		h.gold = h.cost(stat, 100)
 		h.buy(stat, 100)
 	u.pos = h.home
 	sim.order([u], h.home + Vector2.RIGHT * 6, Order.MOVE_ONLY)
@@ -305,7 +340,7 @@ func _personalities() -> void:
 	for h: House in sim.houses.slice(1):
 		styles[h.style] = true
 		check(h.style == repeat.houses[h.id].style, "Map seed reproduces rival styles")
-		h.gold = 6 * House.PRICE
+		h.gold = 6 * House.BASE_PRICE
 		sim._bot(h)
 		var patrol := h.army.filter(func(u): return not u.waypoints.is_empty())
 		check(patrol.size() == (3 if h.style == House.Style.EXPANSIONIST else 2), "Expansionists send larger patrols")
@@ -343,7 +378,7 @@ func _dispatch() -> void:
 func _auto_upgrades() -> void:
 	var sim := Battle.new(2, 79)
 	var h := sim.houses[0]
-	h.gold = 4 * House.PRICE
+	h.gold = 4 * House.BASE_PRICE
 	sim.tick()
 	check(h.total_levels() == 0, "Manual purchasing by default")
 	h.toggle_auto(Stat.HEALTH)
@@ -404,6 +439,14 @@ func _upgrade_shortcuts() -> void:
 	event.echo = true
 	main._input(event)
 	check(h.levels[4] == 1, "Holding a shortcut does not repeat the purchase")
+	h.gold = 31
+	main._action("buy0", true)
+	check(h.levels[0] == 6 and h.gold == 0, "Shift-click pays four times six plus seven")
+	h.gold = 6
+	event.echo = false
+	event.keycode = KEY_1
+	main._input(event)
+	check(h.levels[0] == 6 and h.gold == 6 and main.ui.notice.contains("7 gold"), "Shortcut reports the next price")
 	main.free()
 
 func _commands() -> void:

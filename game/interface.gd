@@ -225,7 +225,7 @@ func _help() -> void:
 	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,673),18,MUTED)
 	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,698),18,MUTED)
 	_text("Guard up to 4 uncontested rings for +%.1f, +%.1f, +%.1f and +%.1f/s." % House.WELL_INCOME,corner + Vector2(46,723),18,GOLD)
-	_text("Levels cost %d gold each. Gains shrink past level %d in each stat." % [House.PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,748),18,MUTED)
+	_text("Each stat starts at %d gold. +1 every %d levels. Gains shrink after %d." % [House.BASE_PRICE, House.LEVELS_PER_PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,748),18,MUTED)
 	_button("back","Back",Rect2(corner + Vector2(248,768),Vector2(300,54)),true)
 
 func _clock() -> String:
@@ -262,9 +262,9 @@ func _hud() -> void:
 	_button("home","Home   Space",Rect2(right-481,bottom-198,164,42))
 	_button("recall","Retreat   X",Rect2(right-308,bottom-198,150,42))
 	_button("help","Controls",Rect2(right-149,bottom-198,149,42))
-	var count := h.affordable(House.BATCH if Input.is_key_pressed(KEY_SHIFT) else 1)
-	_orders(h, bottom, count)
-	_upgrades(h, bottom, right, count)
+	var amount := House.BATCH if Input.is_key_pressed(KEY_SHIFT) else 1
+	_orders(h, bottom, amount)
+	_upgrades(h, bottom, right, amount)
 	if game.elapsed < expires:
 		var x := minf(size.x/2-240, size.x-990) if game.incoming.size() > 2 else size.x/2-240
 		_panel(Rect2(x,105,480,48))
@@ -274,7 +274,7 @@ func _hud() -> void:
 		draw_rect(r, Color(1,0.9,0.5,0.16))
 		draw_rect(r, GOLD, false,1.8)
 
-func _orders(h: House, bottom: float, count: int) -> void:
+func _orders(h: House, bottom: float, amount: int) -> void:
 	var left := 304.0
 	var width := 466.0
 	var quick := not board.base_selected and board.selected.is_empty()
@@ -304,11 +304,12 @@ func _orders(h: House, bottom: float, count: int) -> void:
 		hint = SEND_HINTS[kind]
 	if hovered.begins_with("buy"):
 		var stat := int(hovered.right(1))
-		var after := h.bonus(stat, maxi(1, count))
+		var count := maxi(1, h.affordable(stat, amount))
+		var after := h.bonus(stat, count)
 		title = "%s    %.2f%%  →  %.2f%%" % [House.STATS[stat], 100*h.bonus(stat), 100*after]
 		hint = "Shift + click buys up to %d levels" % House.BATCH
 		if count > 1:
-			hint = "Buy %d levels for %d gold" % [count, count*House.PRICE]
+			hint = "Buy %d levels for %d gold" % [count, h.cost(stat, count)]
 	elif hovered.begins_with("auto"):
 		title = "Auto upgrades   ·   %d of 2 active" % h.priorities.size()
 		hint = "Alternate between two. Click again to stop."
@@ -322,8 +323,9 @@ func _orders(h: House, bottom: float, count: int) -> void:
 	_text(title, Vector2(left, bottom-57), 20, LIGHT, width)
 	_text(hint, Vector2(left, bottom-24), 17, MUTED, width)
 
-func _upgrades(h: House, bottom: float, right: float, count: int) -> void:
+func _upgrades(h: House, bottom: float, right: float, amount: int) -> void:
 	for i in House.STATS.size():
+		var count := h.affordable(i, amount)
 		var box := Rect2(right - 636 + 129 * i, bottom-148,120,100)
 		var id := "buy" + str(i)
 		buttons[id] = box
@@ -332,7 +334,7 @@ func _upgrades(h: House, bottom: float, right: float, count: int) -> void:
 		_text("Alt + %d" % (i + 1), box.position+Vector2(0,43), 15, MUTED, 120)
 		var bonus := "%.1f%%" % (100*h.bonus(i))
 		_text(bonus if i == House.Stat.CRIT else "+" + bonus, box.position+Vector2(0,66), 20, GOLD, 120)
-		var cost := "Lv %d    ◆ %d" % [h.levels[i], maxi(1, count)*House.PRICE]
+		var cost := "Lv %d    ◆ %d" % [h.levels[i], h.cost(i, maxi(1, count))]
 		_text(cost, box.position+Vector2(0,87), 16, GOLD if count else MUTED, 120)
 		var active := i in h.priorities
 		_button("auto" + str(i), "Auto on" if active else "Auto", Rect2(box.position.x, bottom-40,120,40), active)

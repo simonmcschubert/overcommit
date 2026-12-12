@@ -12,7 +12,8 @@ const HOME_RADIUS := 8.0
 const SPIRITS_PER_MINUTE := 12
 const ARMY_SOFT_CAP := 150
 const ARMY_LIMIT := 200
-const PRICE := 6
+const BASE_PRICE := 6
+const LEVELS_PER_PRICE := 5
 const BATCH := 5
 enum Stat { ATTACK, HEALTH, SPAWN, MOVE, CRIT }
 enum Style { AGGRESSIVE, DEFENSIVE, EXPANSIONIST, OPPORTUNIST }
@@ -113,15 +114,29 @@ func whole_gold() -> int:
 	# Round off simulation error at whole gold boundaries.
 	return floori(gold + 0.000001)
 
-func affordable(amount: int) -> int:
-	return mini(amount, whole_gold() / PRICE)
+func price(stat: int, extra := 0) -> int:
+	return BASE_PRICE + (levels[stat] + extra) / LEVELS_PER_PRICE
+
+func cost(stat: int, count: int) -> int:
+	var total := 0
+	for i in count:
+		total += price(stat, i)
+	return total
+
+func affordable(stat: int, amount: int) -> int:
+	var budget := whole_gold()
+	for i in amount:
+		budget -= price(stat, i)
+		if budget < 0:
+			return i
+	return amount
 
 func buy(stat: int, amount := 1) -> bool:
-	var count := affordable(amount)
+	var count := affordable(stat, amount)
 	if hp <= 0 or count <= 0:
 		return false
 	var old_health := vitality()
-	gold = maxf(0.0, gold - count * PRICE)
+	gold = maxf(0.0, gold - cost(stat, count))
 	levels[stat] += count
 	if stat == Stat.HEALTH:
 		var gained := vitality() - old_health
