@@ -1,7 +1,7 @@
 class_name GameUI
 extends Control
 
-enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS }
+enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS }
 const GOLD := Color("e6be78")
 const LIGHT := Color("fff3db")
 const MUTED := Color("c2b49e")
@@ -43,6 +43,7 @@ var origin := Vector2.ZERO
 var serif := SystemFont.new()
 var hovered := ""
 var result := ""
+var update_failed := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -115,6 +116,8 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.035,0.02,0.04,0.6 if game else 0.26))
 		if mode == Mode.HELP:
 			_help()
+		elif mode == Mode.SETTINGS:
+			_settings()
 		else:
 			_menu()
 
@@ -153,14 +156,28 @@ func _menu() -> void:
 	var actions_y := rect.end.y - 259
 	_button("primary", title_button, Rect2(left,actions_y,412,60), true)
 	_button("help", "How to play", Rect2(left,actions_y + 72,200,50))
-	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left+212,actions_y + 72,200,50))
-	_button("fullscreen", "Windowed" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "Fullscreen", Rect2(left,actions_y + 134,200,50))
-	_button("quit", "Quit" if mode == Mode.TITLE else ("End match" if mode == Mode.PAUSE else "Main menu"), Rect2(left+212,actions_y + 134,200,50))
+	_button("settings", "Settings", Rect2(left+212,actions_y + 72,200,50))
+	_button("quit", "Quit" if mode == Mode.TITLE else ("End match" if mode == Mode.PAUSE else "Main menu"), Rect2(left,actions_y + 134,412,50))
 	var matches: int = profile.get_value("stats", "matches", 0)
 	var wins: int = profile.get_value("stats", "wins", 0)
 	var kills: int = profile.get_value("stats", "kills", 0)
 	var stats := "Battles  %d     ·     Wins  %d     ·     Kills  %d" % [matches,wins,kills]
 	_text(stats, Vector2(left,rect.end.y - 34), 16, MUTED, 412)
+
+func _settings() -> void:
+	var center := size / 2
+	var left := center.x - 206
+	_panel(Rect2(center - Vector2(278,216), Vector2(556,432)), Color("171313f2"), GOLD)
+	_text("Settings", Vector2(left,center.y - 145),40,LIGHT,412,true)
+	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left,center.y - 106,200,50))
+	var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	_button("fullscreen", "Windowed" if fullscreen else "Fullscreen", Rect2(left+212,center.y - 106,200,50))
+	_button("update", "Download update", Rect2(left,center.y - 44,412,50))
+	_text("Latest Linux build from main", Vector2(left,center.y + 39),18,GOLD,412)
+	var hint := "Couldn’t open your browser." if update_failed else "Sign in to GitHub in your browser first."
+	_text(hint, Vector2(left,center.y + 66),16,MUTED,412)
+	_text("Quit, extract the archive and run install.sh.", Vector2(left,center.y + 90),16,MUTED,412)
+	_button("back", "Back", Rect2(left,center.y + 122,412,54), true)
 
 func _help() -> void:
 	var corner := size / 2 - Vector2(398,367)

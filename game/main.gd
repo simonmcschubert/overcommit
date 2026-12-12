@@ -1,6 +1,7 @@
 extends Control
 
 const Mode = GameUI.Mode
+const UPDATE_URL := "https://github.com/simonmcschubert/overcommit/releases/download/main-build/Overcommit-linux-x86_64.tar.gz"
 var ui := GameUI.new()
 var bells := Bells.new()
 var board: Battlefield
@@ -89,9 +90,9 @@ func _key(event: InputEventKey) -> void:
 		match ui.mode:
 			Mode.PLAY: _action("pause")
 			Mode.PAUSE: _action("primary")
-			Mode.HELP: _action("back")
+			Mode.HELP, Mode.SETTINGS: _action("back")
 			Mode.RESULTS: _action("quit")
-	elif key == KEY_ENTER and ui.mode != Mode.PLAY and ui.mode != Mode.HELP:
+	elif key == KEY_ENTER and ui.mode in [Mode.TITLE, Mode.PAUSE, Mode.RESULTS]:
 		_action("primary")
 	elif ui.mode == Mode.PLAY:
 		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_5:
@@ -131,9 +132,11 @@ func _action(id: String, shift := false) -> void:
 			else:
 				_clear()
 				ui.mode = Mode.TITLE
-		"help":
+		"help", "settings":
 			ui.previous_mode = ui.mode
-			ui.mode = Mode.HELP
+			ui.mode = Mode.HELP if id == "help" else Mode.SETTINGS
+		"update":
+			ui.update_failed = OS.shell_open(UPDATE_URL) != OK
 		"back":
 			ui.mode = ui.previous_mode
 		"plus", "minus":
