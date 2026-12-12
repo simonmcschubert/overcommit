@@ -7,6 +7,8 @@ signal warning
 
 # A normal right click briefly breaks contact. Attack-move engages immediately.
 enum Order { ADVANCE, ATTACK_MOVE, MOVE_ONLY, RETREAT }
+enum Dispatch { PUSH, HALF, SURGE, ALL_IN }
+const DISPATCH_NAMES := ["Push", "Send half", "Surge", "All in"]
 
 enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
 const BOT_SPIRITS_PER_MINUTE := [6, 9, House.SPIRITS_PER_MINUTE, 15, 18]
@@ -16,18 +18,25 @@ const SIGHT := 5.2
 const REACH := 2.45
 const SPEED := 2.5
 const MAX_SIEGE := 8
+const SIEGE_REACH := 4.7
 const STONE_DAMAGE := 0.30
 const BIN := 6.0
 const Stat = House.Stat
-# Repeating shopping lists give rivals different builds at the same budget.
+const Style = House.Style
+# Each personality can survive the opening fights, then specializes.
 const BUILDS := [
-	[Stat.SPAWN, Stat.ATTACK, Stat.HEALTH, Stat.CRIT, Stat.MOVE],
-	[Stat.HEALTH, Stat.SPAWN],
-	[Stat.SPAWN, Stat.MOVE, Stat.ATTACK],
-	[Stat.ATTACK, Stat.CRIT],
-	[Stat.SPAWN],
+	[Stat.HEALTH, Stat.ATTACK, Stat.SPAWN, Stat.CRIT, Stat.ATTACK],
+	[Stat.HEALTH, Stat.SPAWN, Stat.ATTACK, Stat.HEALTH, Stat.SPAWN, Stat.CRIT],
+	[Stat.HEALTH, Stat.SPAWN, Stat.ATTACK, Stat.SPAWN, Stat.CRIT],
+	[Stat.HEALTH, Stat.MOVE, Stat.ATTACK, Stat.SPAWN, Stat.CRIT],
 ]
 
+class Threat:
+	var count := 0
+	var eta := INF
+	var front: Vector2
+
+var incoming: Dictionary[int, Threat] = {}
 var rng := RandomNumberGenerator.new()
 var field: Field
 var houses: Array[House] = []
@@ -43,10 +52,15 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 	field = Field.new(count, rng)
 	remaining = count
 	autopilot = demo
+	var styles := []
 	for i in count:
 		var house := House.new(i, field.homes[i])
 		if i != 0:
 			house.base_spawn_rate = BOT_SPIRITS_PER_MINUTE[difficulty]
+		if i != 0 or autopilot:
+			if styles.is_empty():
+				styles = Style.values()
+			house.style = styles.pop_at(rng.randi_range(0, styles.size() - 1))
 		houses.append(house)
 		house.think = rng.randf_range(0.0, 1.0)
 		for j in 5:
@@ -63,6 +77,7 @@ func _spawn(h: House) -> void:
 		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, h.rally_order)
 
 func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
+	u.attacking_home = false
 	u.destination = field.open_point(goal)
 	u.waypoints = field.path(u.pos, u.destination)
 	u.rejoin = false
@@ -77,7 +92,70 @@ func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 			continue
 		var distance := (2.9 if mode == Order.RETREAT else 0.0) + 0.70 * sqrt(i)
 		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, mode)
+		u.attacking_home = u.team != 0 and target == houses[0].home
 		i += 1
+
+func dispatch_group(kind: Dispatch, guards := {}) -> Array[Spirit]:
+	var h := houses[0]
+	var group: Array[Spirit] = []
+	for u in h.army:
+		if u.hp <= 0:
+			continue
+		if kind == Dispatch.ALL_IN:
+			group.append(u)
+			continue
+		var at_ring := false
+		# Include contested rings and rings beyond the income limit.
+		for well in field.wells:
+			if well.contains(u.pos):
+				at_ring = true
+				if kind == Dispatch.SURGE:
+					if guards.has(well):
+						group.append(u)
+					else:
+						guards[well] = u
+				break
+		if not at_ring and h.at_home(u):
+			group.append(u)
+	if kind == Dispatch.HALF:
+		group.resize(ceili(group.size() / 2.0))
+	return group
+
+func dispatch(kind: Dispatch, at: Vector2, mode: Order) -> int:
+	var guards := {}
+	var group := dispatch_group(kind, guards)
+	# A spirit crossing a ring might still have an order to leave it.
+	for well: Field.Well in guards:
+		var guard: Spirit = guards[well]
+		if not well.contains(guard.destination):
+			_order(guard, well.center, Order.ATTACK_MOVE)
+	order(group, at, mode)
+	return group.size()
+
+func _update_incoming() -> void:
+	incoming.clear()
+	for h in houses:
+		if h.id == 0 or h.hp <= 0:
+			continue
+		for u in h.army:
+			if not u.attacking_home:
+				continue
+			if not incoming.has(h.id):
+				incoming[h.id] = Threat.new()
+			var wave := incoming[h.id]
+			wave.count += 1
+			# Follow the planned detours. The last point is the formation offset.
+			var distance := 0.0
+			var from := u.pos
+			if not u.rejoin:
+				for i in range(u.waypoints.size() - 1):
+					distance += from.distance_to(u.waypoints[i])
+					from = u.waypoints[i]
+			distance += from.distance_to(houses[0].home)
+			var eta := maxf(0, distance - SIEGE_REACH) / (SPEED * (1.0 + h.bonus(Stat.MOVE)))
+			if eta < wave.eta:
+				wave.eta = eta
+				wave.front = u.pos
 
 func recall_all(h: House) -> void:
 	# Leave future reinforcements at home as well.
@@ -108,9 +186,10 @@ func _update_wells() -> void:
 
 func _economy(h: House) -> void:
 	h.gold += h.income() * DT
+	h.auto_buy(elapsed)
 	h.since_hit += DT
-	if h.since_hit >= 15:
-		h.shield = minf(House.MAX_SHIELD, h.shield + 48.0 * DT)
+	if h.since_hit >= House.RECHARGE_DELAY:
+		h.shield = minf(House.MAX_SHIELD, h.shield + House.RECHARGE_RATE * DT)
 	h.spawn += DT / h.interval()
 	if h.spawn >= 1.0:
 		h.spawn -= 1
@@ -181,7 +260,7 @@ func _act(u: Spirit, h: House) -> void:
 		for rival in houses:
 			if rival == h or rival.hp <= 0:
 				continue
-			if u.pos.distance_squared_to(rival.home) < 4.7 * 4.7:
+			if u.pos.distance_squared_to(rival.home) < SIEGE_REACH * SIEGE_REACH:
 				objective = rival
 				break
 
@@ -259,6 +338,8 @@ func tick() -> void:
 			if h.army[i].hp <= 0:
 				h.army.remove_at(i)
 	ended = remaining == 1 or (not autopilot and houses[0].hp <= 0)
+	if not autopilot:
+		_update_incoming()
 
 func _patrol(h: House) -> void:
 	var held := h.well_guards.size()
@@ -274,16 +355,16 @@ func _patrol(h: House) -> void:
 		return
 	var group: Array[Spirit] = []
 	for u in h.army:
-		if u.waypoints.is_empty() and u.pos.distance_squared_to(h.home) < 64:
+		if u.waypoints.is_empty() and h.at_home(u):
 			group.append(u)
-			if group.size() == 2:
+			if group.size() == (3 if h.style == Style.EXPANSIONIST else 2):
 				order(group, target.center, Order.ATTACK_MOVE)
-				h.next_patrol = elapsed + 40
+				h.next_patrol = elapsed + (28 if h.style == Style.EXPANSIONIST else 40)
 				return
 
 func _bot(h: House) -> void:
-	var style := h.id % 4
-	var build: Array = BUILDS[h.id % BUILDS.size()]
+	var style := h.style
+	var build: Array = BUILDS[style]
 	while h.affordable(1) > 0:
 		h.buy(build[h.total_levels() % build.size()])
 	var pressure := 0
@@ -298,8 +379,8 @@ func _bot(h: House) -> void:
 				pressure += 1
 			if u.pos.distance_squared_to(rival.home) < 10 * 10:
 				guards += 1
-		var score := h.home.distance_to(rival.home) + guards * (2.2 if style == 2 else 0.65)
-		score += rival.hp * 0.013 + rival.shield * 0.014
+		var exposure := guards * 0.65 + rival.hp * 0.013 + rival.shield * 0.014
+		var score := h.home.distance_to(rival.home) + exposure * (3.0 if style == Style.OPPORTUNIST else 1.0)
 		# Notice competing raids on the open map rather than sending
 		# reinforcements into the same contested siege forever.
 		if elapsed > 180:
@@ -328,21 +409,21 @@ func _bot(h: House) -> void:
 
 	if h.raid != -1 and houses[h.raid].hp <= 0:
 		h.raid = -1
-	var needed := int([12, 16, 11, 9][style])
+	var needed := int([9, 13, 13, 11][style])
 	if elapsed > 330:
 		needed = 7
 	if target < 0 or h.army.size() < needed or elapsed < h.next_wave:
 		return
 	if h.raid < 0 or elapsed >= h.reconsider:
 		h.raid = target
-		h.reconsider = elapsed + 45
+		h.reconsider = elapsed + (12 if style == Style.OPPORTUNIST else 45)
 	var group: Array[Spirit] = []
-	var reserve := int([3, 5, 2, 1][style]) if elapsed < 330 else 1
+	var reserve := int([1, 4, 3, 2][style]) if elapsed < 330 else 1
 	var sentries := h.well_guards.values().slice(0, House.WELL_LIMIT)
 	for u in h.army:
 		if u in sentries:
 			continue
-		if reserve > 0 and u.pos.distance_squared_to(h.home) < 64:
+		if reserve > 0 and h.at_home(u):
 			reserve -= 1
 		elif u.waypoints.is_empty() and u.pos.distance_to(houses[h.raid].home) > 6:
 			group.append(u)
