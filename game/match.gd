@@ -14,9 +14,12 @@ enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
 const BOT_SPIRITS_PER_MINUTE := [6, 9, House.SPIRITS_PER_MINUTE, 15, 18]
 
 const DT := 0.1
-const SIGHT := 5.2
+# A defender spawning 3.4 from home can spot a siege 4.7 away on the far side.
+const SIGHT := 8.25
 const REACH := 2.45
+const MAX_CHASE := 6.0
 const SPEED := 2.5
+const SEPARATION := 0.14
 const MAX_SIEGE := 8
 const SIEGE_REACH := 4.7
 const STONE_DAMAGE := 0.30
@@ -251,10 +254,12 @@ func _build_index() -> void:
 		contacts.append([])
 	for cell in field.regions:
 		bins[cell] = Bin.new()
+	# Bins reflect the start of the tick. A target may already have moved.
+	var radius := ceili((SIGHT + SPEED * DT + SEPARATION) / Field.CELL)
 	for cell in bins:
 		var neighbors: Array[Bin] = []
-		for x in range(cell.x - 1, cell.x + 2):
-			for y in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - radius, cell.x + radius + 1):
+			for y in range(cell.y - radius, cell.y + radius + 1):
 				var bin: Bin = bins.get(Vector2i(x, y))
 				if bin:
 					neighbors.append(bin)
@@ -298,7 +303,7 @@ func _act(u: Spirit, h: House) -> void:
 		return
 
 	var closest: Spirit
-	var best := SIGHT * SIGHT
+	var best := INF
 	var avoid := Vector2.ZERO
 	var cell := Vector2i(u.pos / Field.CELL)
 	var index := _contact_index(u.pos)
@@ -315,7 +320,9 @@ func _act(u: Spirit, h: House) -> void:
 				continue
 			for other in bin.units:
 				var d := u.pos.distance_squared_to(other.pos)
-				if d < best and other.team != u.team and other.hp > 0 and field.clear(u.pos, other.pos):
+				if d > SIGHT * SIGHT or d >= best:
+					continue
+				if other.team != u.team and other.hp > 0 and field.clear(u.pos, other.pos):
 					closest = other
 					best = d
 	var objective: House
@@ -329,7 +336,7 @@ func _act(u: Spirit, h: House) -> void:
 	if closest and best > REACH * REACH:
 		# A retreating scout cannot pull a group across the map indefinitely.
 		# Only pause pursuit. An enemy in striking range always takes priority.
-		if u.rejoin and u.pos.distance_to(u.pursuit_origin) >= SIGHT:
+		if u.rejoin and u.pos.distance_to(u.pursuit_origin) >= MAX_CHASE:
 			u.chase_delay = 1.65
 		if u.chase_delay > 0:
 			_advance(u, step)
@@ -353,6 +360,8 @@ func _act(u: Spirit, h: House) -> void:
 			u.cooldown = maxf(u.cooldown, 0.1)
 			struck.emit(u.pos, to, h.id, critical)
 			if closest:
+				# A successful chase shouldn't make us back away from the next enemy.
+				u.pursuit_origin = u.pos
 				closest.hp -= damage
 				# Fractional damage can leave rounding dust on a lethal hit.
 				if closest.hp <= 0.000001:
@@ -364,7 +373,7 @@ func _act(u: Spirit, h: House) -> void:
 		_advance(u, step)
 
 	if avoid.length_squared() > 0.001:
-		var proposed := u.pos + avoid.limit_length(1) * 0.14
+		var proposed := u.pos + avoid.limit_length(1) * SEPARATION
 		if proposed == field.open_point(proposed) and field.clear(u.pos, proposed):
 			if u.waypoints.is_empty() or u.rejoin or field.clear(proposed, u.waypoints[0]):
 				u.pos = proposed

@@ -75,7 +75,9 @@ Gold rings are free to claim. A colored ring belongs to that army, a check marks
 
 Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list each rival's force and estimated arrival time, including movement speed and planned detours. Fighting can delay arrival.
 
-Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The arc of candles shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
+Spirits avoid cliffs and deep water. All other ground has equal movement speed. Idle spirits and those on attack-move spot enemies up to **8.25 map units** away along a clear line, enough to cover a gold ring or a mountain pass. They close to melee range to strike. After chasing for 6 units without landing a hit, they briefly return to their orders.
+
+Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The arc of candles shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
 
 ## Upgrades
 

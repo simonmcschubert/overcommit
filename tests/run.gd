@@ -42,6 +42,7 @@ func _run() -> void:
 	_commands()
 	_move_only()
 	_shortcuts()
+	_auto_attack()
 	_fight()
 	_endings()
 	print("Overcommit tests: %d failures" % failures)
@@ -912,6 +913,41 @@ func _move_only() -> void:
 		check(u.move_only, "Keep move-only across waypoints")
 		sim._act(u, h)
 	check(u.pos == u.destination and not u.move_only, "Finish detour")
+
+func _auto_attack() -> void:
+	var sim := Battle.new(2, 781)
+	var h := sim.houses[0]
+	var rival := sim.houses[1]
+	h.army.resize(1)
+	rival.army.resize(1)
+	var u := h.army[0]
+	var enemy := rival.army[0]
+	var well := sim.field.wells[0]
+	u.pos = well.center - Vector2.RIGHT * 3.4
+	enemy.pos = well.center + Vector2.RIGHT * 3.4
+	sim.tick()
+	check(well.owner == Field.Well.CONTESTED and u.pos.x > u.previous.x and enemy.pos.x < enemy.previous.x,
+		"Idle guards close on each other across a contested ring")
+	for i in 10:
+		sim.tick()
+	check(u.hp == 50 and enemy.hp == 50, "Both guards strike after closing to melee range")
+
+	# Hold the targets still so the attacker must cover the whole distance.
+	sim = Battle.new(2, 781)
+	h = sim.houses[0]
+	u = h.army[0]
+	u.pos = Vector2(16.5, 2)
+	sim.order([u], u.pos + Vector2.LEFT * 12, Order.ATTACK_MOVE)
+	enemy = sim.houses[1].army[0]
+	enemy.pos = u.pos + Vector2.RIGHT * 8.25
+	enemy.hp = 10
+	var next := sim.houses[1].army[1]
+	next.pos = enemy.pos + Vector2.RIGHT * 1.25
+	sim._index(enemy)
+	sim._index(next)
+	for i in 35:
+		sim._act(u, h)
+	check(enemy.hp == 0 and next.hp == 50, "Attack-move engages at the limit and continues to the next enemy")
 
 func _fight() -> void:
 	var sim := Battle.new(8, 144)
