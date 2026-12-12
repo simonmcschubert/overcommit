@@ -26,14 +26,15 @@ func start() -> void:
 	ui.board = board
 	ui.game = game
 	ui.mode = Mode.PLAY
-	ui.flash("Point at a gold ring and press 1 to send a spirit", 5)
+	ui.notice = ""
+	ui.expires = 0.0
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
 	sounds.play(220)
 
 func _warning() -> void:
-	ui.flash("Home is under attack!   X to retreat", 4)
+	ui.danger_until = game.elapsed + 4.0
 	sounds.play(147,-7)
 
 func _fallen(team: int) -> void:
@@ -51,6 +52,8 @@ func _clear() -> void:
 	game = null
 	ui.board = null
 	ui.game = null
+	ui.danger_until = 0.0
+	ui.raids_expanded = false
 	ui.pending = ""
 	panning = false
 	remainder = 0.0
@@ -97,6 +100,9 @@ func _key(event: InputEventKey) -> void:
 			Mode.RESULTS: _action("quit")
 	elif key == KEY_ENTER and ui.mode in [Mode.TITLE, Mode.PAUSE, Mode.RESULTS]:
 		_action("primary")
+	elif ui.mode == Mode.HELP and key in [KEY_LEFT, KEY_RIGHT, KEY_TAB]:
+		var back := key == KEY_LEFT or (key == KEY_TAB and event.shift_pressed)
+		ui.guide = posmod(ui.guide + (-1 if back else 1), GameUI.GUIDE_TABS.size())
 	elif ui.mode == Mode.PLAY:
 		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_6:
 			_action("buy" + str(key - KEY_1))
@@ -136,6 +142,8 @@ func _action(id: String, shift := false) -> void:
 		"help", "settings":
 			ui.previous_mode = ui.mode
 			ui.mode = Mode.HELP if id == "help" else Mode.SETTINGS
+			if id == "help" and ui.previous_mode == Mode.PLAY:
+				ui.guide = 1
 		"update":
 			if ui.updater.phase == GameUpdater.Phase.READY:
 				ui.updater.cancel()
@@ -163,8 +171,11 @@ func _action(id: String, shift := false) -> void:
 			ui.save()
 		"home":
 			_focus(game.houses[0].home)
+		"raids":
+			ui.raids_expanded = not ui.raids_expanded
 		"X":
 			ui.pending = ""
+			board.order_time = -1.0
 			game.recall_all(game.houses[0])
 			sounds.play(294)
 			ui.flash("Returning home   ·   Rally reset")
@@ -182,6 +193,8 @@ func _action(id: String, shift := false) -> void:
 				ui.save()
 			elif id in GameUI.COMMANDS:
 				ui.pending = "" if ui.pending == id else id
+			elif id.begins_with("guide"):
+				ui.guide = int(id.right(1))
 			elif id.begins_with("build"):
 				var choice := int(id.right(1)) as House.Build
 				if choice == House.Build.CUSTOM:
@@ -251,6 +264,7 @@ func _command(pixel: Vector2, id: String) -> void:
 	else:
 		var sent := game.dispatch(GameUI.SEND[id], at)
 		if sent == 0:
+			board.order_time = -1.0
 			ui.flash("No spirits available for " + GameUI.COMMANDS[id][0], 1.5)
 			return
 		ui.flash("%s   ·   %d sent" % [GameUI.COMMANDS[id][0], sent], 1.2)

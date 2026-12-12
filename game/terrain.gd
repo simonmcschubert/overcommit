@@ -1,20 +1,28 @@
 class_name Terrain
 extends SubViewport
 
-var camera := Camera3D.new()
 var field: Field
 var focus: Vector2
 var zoom_width := 58.0
 const ANGLE := PI * 0.31
 const TILT := sin(ANGLE)
+const MARGIN := Vector2(6,12)
+const MAP_WIDTH := Field.SIZE.x + 2*MARGIN.x
+
+# Reuse one seamless cellular texture for all salt flats.
+static var crust: NoiseTexture2D
 
 func build(map: Field) -> void:
 	field = map
+	var camera := Camera3D.new()
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.rotation.x = -ANGLE
 	camera.current = true
+	camera.size = MAP_WIDTH
+	camera.position = Vector3(Field.SIZE.x/2,100*TILT,Field.SIZE.y/2 + 100*cos(ANGLE))
+	render_target_update_mode = UPDATE_ONCE
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Outside the playable bounds a muted strip keeps the map edge recognizable.
@@ -40,23 +48,43 @@ func build(map: Field) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://game/moor.gdshader")
 	mat.set_shader_parameter("grain", preload("res://art/meadow.png"))
+	if not crust:
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+		noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+		noise.frequency = 0.024
+		crust = NoiseTexture2D.new()
+		crust.width = 1024
+		crust.height = 1024
+		crust.seamless = true
+		crust.normalize = false
+		crust.noise = noise
+	mat.set_shader_parameter("crust",crust)
+	crust.changed.connect(func(): render_target_update_mode = UPDATE_ONCE)
 	obj.material_override = mat
 	add_child(obj)
 
 func view(center: Vector2, width: float, screen: Vector2) -> void:
 	var zoom := clampf(width, 36, minf(82, 88 * TILT * screen.aspect()))
 	var half := Vector2(zoom, zoom / screen.aspect() / TILT) * 0.5
-	center = center.clamp(half - Vector2(6, 12), Field.SIZE - half + Vector2(6, 12))
-	# Terrain is static between camera changes. Render at the window's pixel density.
-	var pixels := get_window().size if is_inside_tree() else Vector2i(screen)
-	if focus == center and zoom_width == zoom and size == pixels:
-		return
-	size = pixels
-	focus = center
+	focus = center.clamp(half - MARGIN, Field.SIZE - half + MARGIN)
 	zoom_width = zoom
-	render_target_update_mode = UPDATE_ONCE
-	camera.size = zoom_width
-	camera.position = Vector3(focus.x, 100 * TILT, focus.y + 100 * cos(ANGLE))
+	# Bake for physical pixels, not the scaled UI. Use stepped sizes so a
+	# window drag rarely reallocates the texture. Panning just moves the crop.
+	var window := get_window() if is_inside_tree() else null
+	var pixels: float = window.size.x if window else screen.x
+	var density := clampi(ceili(pixels / zoom / 3) * 3, 18, 36)
+	var target := Vector2i(MAP_WIDTH*density, ceili((Field.SIZE.y + 2*MARGIN.y)*TILT*density))
+	if size != target:
+		size = target
+		render_target_update_mode = UPDATE_ONCE
+
+func region(screen: Vector2) -> Rect2:
+	var pixels := size.x / MAP_WIDTH
+	var center := Vector2(size)/2 + (focus-Field.SIZE/2)*Vector2(1,TILT)*pixels
+	var extent := Vector2(zoom_width,zoom_width/screen.aspect())*pixels
+	return Rect2(center-extent/2,extent)
 
 func project(p: Vector2, screen: Vector2) -> Vector2:
 	var offset := p - focus

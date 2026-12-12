@@ -43,6 +43,8 @@ func _run() -> void:
 	_commands()
 	_retreat()
 	await _command_buttons()
+	await _battle_layout()
+	_combat_feedback()
 	_auto_attack()
 	_fight()
 	_endings()
@@ -858,6 +860,201 @@ func _command_buttons() -> void:
 		main._input(click)
 		check(main.board.ground.zoom_width == width, "Wheel input leaves the view unchanged")
 	main.free()
+
+func _battle_layout() -> void:
+	var terrain := Terrain.new()
+	terrain.view(Field.SIZE/2,58,Vector2(1260,840))
+	var small := terrain.size
+	terrain.view(Field.SIZE/2,58,Vector2(1920,1080))
+	check(terrain.size.x > small.x and terrain.region(Vector2(1920,1080)).size.x >= 1920,
+		"A full HD window gets a sharper terrain bake")
+	terrain.view(Field.SIZE/2,58,Vector2(1260,840))
+	check(terrain.size == small, "The terrain allocation follows the window back down")
+	terrain.free()
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.set_process(false)
+	main.sounds.enabled = false
+	main.ui.bots = 11
+	main.start()
+	var ui: GameUI = main.ui
+	var h: House = main.game.houses[0]
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	for extent: Vector2 in [Vector2(1440,960),Vector2(1920,960)]:
+		main.size = extent
+		await process_frame
+		var actions := ui.buttons.keys()
+		check(actions.size() == 24, "All commands and purchases stay one click away")
+		check(ui.deck.position.y >= extent.y*0.83, "Commands leave the upper 83% free")
+		check(ui.minimap.size == Vector2(248,182), "Compact controls preserve minimap precision")
+		var badge := Rect2(ui.deck.position+Vector2(60,-34),Vector2(120,30))
+		check(ui._label_opacity(badge)==0, "A world label cannot touch a panel")
+		badge.position.y -= 10
+		check(is_equal_approx(ui._label_opacity(badge),0.5), "Labels fade at the panel edge")
+		badge.position.y -= 10
+		check(ui._label_opacity(badge)==1, "Labels away from panels stay clear")
+		for id in actions:
+			var box: Rect2 = ui.buttons[id]
+			check(Rect2(Vector2.ZERO,extent).encloses(box), "Visible battle button " + id)
+			check(not ui.can_target(box.get_center()), "Cannot send through " + id)
+			for other in actions:
+				if id < other:
+					check(not box.intersects(ui.buttons[other]), "Separate targets for %s and %s" % [id,other])
+		check(ui.can_target(ui.minimap.get_center()), "Minimap remains a valid target")
+		check(ui.can_target(extent/2), "The center remains playable")
+		var ground := main.board.ground
+		for center in [Vector2.ZERO,Field.SIZE/2,Field.SIZE]:
+			main._focus(center)
+			var sample := ground.region(extent)
+			check(Rect2(Vector2.ZERO,ground.size).grow(0.01).encloses(sample), "Panning stays on the terrain texture")
+			var point := ground.focus + Vector2(3,4)
+			var pixel := main.board.pos(point)
+			check(ground.pick(pixel,extent).distance_to(point)<0.01, "Panning keeps the command target under the cursor")
+			var baked := sample.position + pixel/extent*sample.size
+			var offset := point-Field.SIZE/2
+			offset.y = offset.y*Terrain.TILT - main.game.field.altitude(point)*cos(Terrain.ANGLE)
+			var expected := Vector2(ground.size)/2 + offset*ground.size.x/Terrain.MAP_WIDTH
+			check(baked.distance_to(expected)<0.01, "Sprites stay registered with the baked ground")
+	click.position = ui.buttons["2"].get_center()
+	main._input(click)
+	click.position = ui.deck.position+Vector2(30,18)
+	main._input(click)
+	check(ui.pending == "2" and main.game.forces().home.size()==5, "Panel gaps cannot consume an order")
+	click.position = ui.buttons["help"].get_center()
+	main._input(click)
+	await process_frame
+	check(ui.guide == 1 and ui.pending == "", "Controls opens directly on the command reference")
+	click.position = ui.buttons["guide2"].get_center()
+	main._input(click)
+	check(ui.guide == 2, "Read the economy guide without unpausing")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_RIGHT
+	main._input(key)
+	check(ui.guide == 0, "Arrow keys wrap around the guide")
+	key.keycode = KEY_TAB
+	key.shift_pressed = true
+	main._input(key)
+	check(ui.guide == 2 and ui.mode == GameUI.Mode.HELP, "Shift+Tab goes back without unpausing")
+	main._action("back")
+	await process_frame
+	h.gold = 30
+	click.position = ui.buttons["buy2"].get_center()
+	click.shift_pressed = true
+	main._input(click)
+	check(h.levels[2]==5 and h.whole_gold()==0, "Shift buys five from the attack card")
+	main._warning()
+	main._action("C")
+	check(ui.danger_until > main.game.elapsed, "Targeting does not dismiss an attack warning")
+	var target := ui.minimap.position + main.game.houses[1].home / Field.SIZE * ui.minimap.size
+	main._command(target,"3")
+	check(ui.notice.contains("5 sent"), "Sending through the minimap confirms the count")
+	check(main.board.order_at.distance_to(main.game.houses[1].home)<0.001 and main.board.order_time==main.game.elapsed,
+		"The minimap and battlefield mark the same successful order")
+	main._command(target,"3")
+	check(ui.notice.contains("No spirits available") and main.board.order_time<0,
+		"A failed dispatch explains the empty garrison and clears the old marker")
+	main.start()
+	check(ui.danger_until==0 and ui.notice.is_empty(), "A new battle clears warnings and order feedback")
+	var house := main.game.houses[0]
+	var base := house.home
+	check(main.board._density(base)==0, "Small formations keep their normal scale")
+	while house.army.size() < House.ARMY_LIMIT:
+		main.game._spawn(house)
+	main.game.tick()
+	main.board.refresh(0.5)
+	check(main.board._density(base)>0, "Crowded ranks leave space around the sanctuary")
+	check(main.game.forces().home.size()==House.ARMY_LIMIT, "Every guard remains available")
+	for rival in main.game.houses.slice(1):
+		main.game.order(rival.army,base)
+	main.game._update_incoming()
+	await process_frame
+	var compact: Rect2 = ui.buttons["raids"]
+	check(main.game.incoming.size()==11 and compact.size.y < 200, "Eleven raids fit a short summary")
+	main._action("1")
+	click.position = compact.end-Vector2(45,24)
+	main._input(click)
+	await process_frame
+	var expanded: Rect2 = ui.buttons["raids"]
+	check(expanded.size.y >= compact.size.y+8*32 and ui.pending=="1",
+		"Expanding the full raid list preserves targeting")
+	var last := expanded.end-Vector2(30,18)
+	check(not ui.can_target(last), "Expanded raids block accidental orders")
+	click.position = last
+	main._input(click)
+	await process_frame
+	check(ui.buttons["raids"]==compact and ui.can_target(last), "Collapsing returns field space")
+	click.position = compact.get_center()
+	main._input(click)
+	for id in range(5,12):
+		main.game.incoming.erase(id)
+	await process_frame
+	check(not ui.raids_expanded and "raids" not in ui.buttons, "A shorter raid list resets expansion")
+	main.free()
+
+func _combat_feedback() -> void:
+	var sim := Battle.new(2,781)
+	var board := Battlefield.new()
+	root.add_child(board)
+	board.start(sim)
+	board.refresh(0.0)
+	board.banner_space[0] = Vector2.ONE
+	var well := sim.field.wells[0]
+	var guard := sim.houses[0].army[0]
+	var foe := sim.houses[1].army[0]
+	guard.pos = well.center
+	sim._update_wells()
+	foe.pos = guard.pos + Vector2.RIGHT
+	sim._index(foe)
+	sim._act(guard,sim.houses[0])
+	sim.elapsed += 2*Battle.DT
+	board.refresh(0.5)
+	check(foe in board.hurt and foe.hp>0 and board.hurt[foe] > sim.elapsed,
+		"A hit on a surviving target starts on the first frame after a hitch")
+	check(board.banner_space[0].x==1 and board.banner_space[0].y>0,
+		"A two-tick delay keeps the banner in motion")
+	sim.elapsed += Battle.DT
+	board.refresh(0.5)
+	check(foe not in board.hurt, "The impact flash clears by the next tick")
+	guard.cooldown = 0
+	foe.hp = 1
+	sim._act(guard,sim.houses[0])
+	board.refresh(0.5)
+	check(well in board.captures and board.strikes.size()==1 and foe in board.hurt and foe.hp==0,
+		"A capture and a lethal hit trigger separate visual cues")
+	sim.elapsed += 1
+	sim._update_wells()
+	board.refresh(0.5)
+	check(board.captures.is_empty() and board.strikes.is_empty() and board.hurt.is_empty(),
+		"Effects expire and a held ring does not replay its capture")
+	var challenger := sim.houses[1].army[1]
+	challenger.pos = well.center
+	sim._index(challenger)
+	guard.pos = well.center+Vector2.DOWN*3
+	sim._index(guard)
+	var ring := board.rings[well]
+	for occupant in [Field.Well.CONTESTED,guard.team,challenger.team]:
+		sim.elapsed += Battle.DT
+		sim._update_wells()
+		board.refresh(0.5)
+		check(well.owner==occupant and (well in board.captures)==(occupant==challenger.team),
+			"Only a new owner pulses after a contest")
+		if occupant == Field.Well.CONTESTED:
+			check(ring.counts=={0:1,1:1} and ring.side==Vector2.UP,
+				"Contested counts include living spirits only and clear the lower fight")
+			challenger.pos = sim.houses[1].home
+		else:
+			check(ring.counts.is_empty() and ring.side==Vector2.UP,
+				"The income label stays clear when the fight resolves")
+			guard.pos = sim.houses[0].home
+			challenger.pos = well.center
+	guard.pos = well.center+Vector2.UP*3
+	sim.elapsed += Battle.DT
+	board.refresh(0.5)
+	check(ring.side==Vector2.LEFT, "A fight across both edges moves the label beside the ring")
+	board.free()
 
 func _retreat() -> void:
 	var sim := Battle.new(8, 144)
