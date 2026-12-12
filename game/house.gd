@@ -10,6 +10,8 @@ const RECHARGE_DELAY := 15.0
 const RECHARGE_RATE := 48.0
 const HOME_RADIUS := 8.0
 const SPIRITS_PER_MINUTE := 12
+const ARMY_SOFT_CAP := 150
+const ARMY_LIMIT := 200
 const PRICE := 6
 const BATCH := 5
 enum Stat { ATTACK, HEALTH, SPAWN, MOVE, CRIT }
@@ -61,8 +63,14 @@ func bonus(stat: int, extra := 0) -> float:
 func vitality() -> float:
 	return 60.0 * (1.0 + bonus(Stat.HEALTH))
 
+func spawn_multiplier() -> float:
+	return clampf(float(ARMY_LIMIT - army.size()) / (ARMY_LIMIT - ARMY_SOFT_CAP), 0.0, 1.0)
+
 func interval() -> float:
-	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN))
+	var speed := spawn_multiplier()
+	if speed == 0.0:
+		return INF
+	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN)) / speed
 
 func income() -> float:
 	var total := 1.0

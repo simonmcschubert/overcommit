@@ -19,7 +19,9 @@ Choose **Settings → Update and restart** to get a newer build in one click. Th
 
 ## Choose a difficulty
 
-Every army starts with five identical spirits and can grow without limit. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+Every army starts with five identical spirits. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+
+Every army spawns at full speed through **150 spirits**. Each additional spirit reduces spawn speed by two percentage points. At 175, the army spawns at half its upgraded rate. At **200 spirits**, spawning pauses until the army loses a spirit.
 
 Rivals draw a personality each match. **Aggressive** rivals attack early, **Defensive** rivals keep more spirits home, **Expansionists** send larger patrols to gold rings more often, and **Opportunists** look for exposed or damaged sanctuaries. Each favors a different mix of upgrades. Look below each rival sanctuary for its style.
 
