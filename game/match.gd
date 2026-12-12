@@ -5,6 +5,9 @@ signal struck(at: Vector2, target: Vector2, team: int, critical: bool)
 signal fallen(team: int)
 signal warning
 
+# A normal right click briefly breaks contact. Attack-move engages immediately.
+enum Order { ADVANCE, ATTACK_MOVE, MOVE_ONLY, RETREAT }
+
 const DT := 0.1
 const SIGHT := 5.2
 const REACH := 2.45
@@ -43,28 +46,28 @@ func _spawn(h: House) -> void:
 	unit.face = 1.0 if at.x < Field.SIZE.x / 2 else -1.0
 	h.army.append(unit)
 	if h.rally != h.home:
-		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, false, false)
+		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, Order.ATTACK_MOVE)
 
-func _order(u: Spirit, goal: Vector2, recall: bool, break_away: bool) -> void:
+func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
 	u.destination = field.open_point(goal)
 	u.waypoints = field.path(u.pos, u.destination)
 	u.rejoin = false
-	u.recall = recall
-	u.disengage = 1.65 if break_away else 0.0
+	u.move_only = mode == Order.MOVE_ONLY or mode == Order.RETREAT
+	u.disengage = 1.65 if mode == Order.ADVANCE else 0.0
 
-func order(group: Array, target: Vector2, recall := false) -> void:
+func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 	var i := 0
 	for u: Spirit in group:
 		if u.hp <= 0:
 			continue
-		var distance := (2.9 if recall else 0.0) + 0.70 * sqrt(i)
-		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, recall, true)
+		var distance := (2.9 if mode == Order.RETREAT else 0.0) + 0.70 * sqrt(i)
+		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, mode)
 		i += 1
 
 func recall_all(h: House) -> void:
 	# Leave future reinforcements at home as well.
 	h.rally = h.home
-	order(h.army, h.home, true)
+	order(h.army, h.home, Order.RETREAT)
 
 func _economy(h: House) -> void:
 	h.gold += DT
@@ -104,7 +107,7 @@ func _advance(u: Spirit, step: float) -> void:
 		if u.pos == next:
 			u.waypoints.remove_at(0)
 	if u.waypoints.is_empty():
-		u.recall = false
+		u.move_only = false
 		u.disengage = 0.0
 
 func _act(u: Spirit, h: House) -> void:
@@ -113,7 +116,7 @@ func _act(u: Spirit, h: House) -> void:
 		u.cooldown -= DT
 	u.disengage -= DT
 	var step := SPEED * (1.0 + 0.1 * h.levels[3]) * DT
-	if u.recall or u.disengage > 0:
+	if u.move_only or u.disengage > 0:
 		_advance(u, step)
 		return
 
@@ -256,7 +259,7 @@ func _bot(h: House) -> void:
 		h.raid = -1
 		for u in h.army:
 			if u.pos.distance_squared_to(h.home) > 10 * 10:
-				_order(u, h.home + Vector2.from_angle(u.serial) * 3, true, true)
+				_order(u, h.home + Vector2.from_angle(u.serial) * 3, Order.RETREAT)
 	if h.defending:
 		if pressure == 0:
 			h.defending = false

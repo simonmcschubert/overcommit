@@ -26,14 +26,14 @@ func start() -> void:
 	ui.board = board
 	ui.game = game
 	ui.mode = Mode.PLAY
-	ui.flash("Q selects all   ·   Right click to move", 5)
+	ui.flash("Q select all   ·   E attack-move   ·   R move", 5)
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
 	bells.play(220)
 
 func _warning() -> void:
-	ui.flash("Home is under attack!   R to retreat", 4)
+	ui.flash("Home is under attack!   X to retreat", 4)
 	bells.play(147,-7)
 
 func _fallen(team: int) -> void:
@@ -100,7 +100,9 @@ func _key(event: InputEventKey) -> void:
 		match key:
 			KEY_SPACE: _action("home")
 			KEY_Q: _action("all")
-			KEY_R: _action("recall")
+			KEY_E: _command(get_local_mouse_position(), Battle.Order.ATTACK_MOVE)
+			KEY_R: _command(get_local_mouse_position(), Battle.Order.MOVE_ONLY)
+			KEY_X: _action("recall")
 			KEY_1, KEY_2, KEY_3:
 				var slot := int(key) - KEY_1
 				if event.ctrl_pressed:
@@ -173,44 +175,29 @@ func _map_point(pixel: Vector2) -> Vector2:
 
 func _mouse(event: InputEventMouseButton) -> void:
 	var p := event.position
-	if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and ui.mode == Mode.PLAY:
+		_command(p, Battle.Order.ADVANCE)
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not event.pressed:
 		panning = false
 		if ui.dragging and ui.mode == Mode.PLAY:
 			ui.dragging = false
 			_select(p)
 		return
-	if not event.pressed:
-		return
 	var button := ui.hit(p)
 	if button != "":
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_action(button)
+		_action(button)
 		return
 	if ui.mode != Mode.PLAY:
 		return
-	var mini := ui.minimap.has_point(p)
-	var point := _map_point(p) if mini else board.ground.pick(p,size)
-	match event.button_index:
-		MOUSE_BUTTON_LEFT:
-			if mini:
-				panning = true
-				_focus(point)
-			else:
-				ui.dragging = true
-				ui.origin = p
-		MOUSE_BUTTON_RIGHT:
-			if not mini:
-				for h in game.houses:
-					if h.hp > 0 and board.on_hand(h,p):
-						point = h.home
-						break
-			_command(point)
-		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-			var factor := 0.88 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88
-			var camera := board.ground
-			camera.view(camera.focus, camera.zoom_width * factor, size)
-			if not mini:
-				_focus(camera.focus + point - camera.pick(p, size))
+	if ui.minimap.has_point(p):
+		panning = true
+		_focus(_map_point(p))
+	else:
+		ui.dragging = true
+		ui.origin = p
 
 func _select(pixel: Vector2) -> void:
 	board.selected.clear()
@@ -232,16 +219,25 @@ func _select(pixel: Vector2) -> void:
 	if board.selected.is_empty():
 		board.base_selected = board.on_hand(me,pixel)
 
-func _command(at: Vector2) -> void:
+func _command(pixel: Vector2, mode: Battle.Order) -> void:
+	if ui.hit(pixel) != "":
+		return
+	var mini := ui.minimap.has_point(pixel)
+	var at := _map_point(pixel) if mini else board.ground.pick(pixel, size)
+	if not mini and mode != Battle.Order.MOVE_ONLY:
+		for h in game.houses:
+			if h.hp > 0 and board.on_hand(h, pixel):
+				at = h.home
+				break
 	var me := game.houses[0]
 	at = game.field.open_point(at)
-	if board.base_selected:
+	if board.base_selected and mode == Battle.Order.ADVANCE:
 		me.rally = me.home if at.distance_to(me.home) < 3.5 else at
 		ui.flash("Rally at home" if me.rally == me.home else "Rally point set")
 	elif not board.selected.is_empty():
-		game.order(board.selected,at)
+		game.order(board.selected, at, mode)
 	else:
-		ui.flash("Select spirits or the home sanctuary first")
+		ui.flash("Select spirits or the home sanctuary first" if mode == Battle.Order.ADVANCE else "Select spirits first")
 		return
 	board.order_at = at
 	board.order_time = game.elapsed

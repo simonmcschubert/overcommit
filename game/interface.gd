@@ -8,15 +8,17 @@ const MUTED := Color("c2b49e")
 const DARK := Color("1b1716ed")
 const COVER := preload("res://art/moor.png")
 const SHORTCUTS := [
-	["W A S D   /   Wheel", "Pan the battlefield  /  zoom near the pointer"],
+	["W A S D   /   Space", "Pan the battlefield  /  center on home"],
 	["Left click   /   Drag", "Select one spirit or draw a box around a group"],
-	["Right click", "Move, fight nearby enemies, then continue"],
-	["Q   /   R", "Select all  /  retreat everyone and reset rally"],
-	["Space", "Center the camera on home"],
+	["Q", "Select all spirits"],
+	["E", "Move to the pointer, fighting along the way"],
+	["R", "Move to the pointer without stopping to fight"],
+	["X", "Retreat all to defend home and reset rally"],
+	["Right click", "Break contact, then fight along the way"],
 	["Ctrl + 1–3   /   1–3", "Save a group  /  recall a saved selection"],
 	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
 	["Select the hand", "Right click to send new spirits to a rally point"],
-	["Minimap", "Left click to pan  /  right click to give orders"],
+	["Minimap", "Left click to pan  /  E, R or right click to order"],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
 var mode := Mode.TITLE
@@ -154,7 +156,7 @@ func _help() -> void:
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
 	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46,159 + 36*i)
+		var p := corner + Vector2(46,159 + 360.0 * i / SHORTCUTS.size())
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
 	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,546),18,MUTED)
@@ -180,7 +182,7 @@ func _hud() -> void:
 	var right := size.x - 20
 	_button("all","All   Q",Rect2(right-636,bottom-158,116,48))
 	_button("home","Home   Space",Rect2(right-511,bottom-158,164,48))
-	_button("recall","Retreat   R",Rect2(right-338,bottom-158,164,48))
+	_button("recall","Retreat   X",Rect2(right-338,bottom-158,164,48))
 	_button("help","Controls",Rect2(right-165,bottom-158,165,48))
 	for i in 5:
 		var price := h.price(i)
@@ -199,7 +201,7 @@ func _hud() -> void:
 	if board.base_selected:
 		selection = "Right click to rally new spirits"
 	elif not board.selected.is_empty():
-		selection = "%d selected   ·   Right click to move" % board.selected.size()
+		selection = "%d selected   ·   E attack-move   ·   R move" % board.selected.size()
 	if hints.get(hovered,"") != "":
 		selection = hints[hovered]
 	_panel(Rect2(304,bottom-52,380,52))
