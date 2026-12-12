@@ -8,6 +8,7 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 
 func _init() -> void:
+	_bot_count()
 	_navigation()
 	_economy()
 	_commands()
@@ -16,8 +17,15 @@ func _init() -> void:
 	print("Overcommit tests: %d failures" % failures)
 	quit(1 if failures else 0)
 
+func _bot_count() -> void:
+	var ui := GameUI.new()
+	for count in range(0, 13):
+		ui.bots = count
+		check(ui.bots == clampi(count, 1, 11), "Bot selection stays within 1–11")
+	ui.free()
+
 func _navigation() -> void:
-	for seats in range(8, 13):
+	for seats in range(2, 13):
 		var sim := Battle.new(seats, 27 + seats)
 		var field := sim.field
 		check(field.homes.size() == seats, "Every army needs a home")
