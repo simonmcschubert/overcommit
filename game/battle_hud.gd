@@ -265,8 +265,9 @@ func _info(h: House, index: int, amount: int) -> void:
 					_icon(Icon.ARROW,slot+Vector2(spacing/2,0),16,MUTED)
 
 func _incoming() -> void:
-	if game.incoming.is_empty():
+	if game.incoming.size() <= 4:
 		raids_expanded = false
+	if game.incoming.is_empty():
 		return
 	var teams := game.incoming.keys()
 	teams.sort_custom(func(a: int,b: int): return game.incoming[a].eta < game.incoming[b].eta)
@@ -309,13 +310,11 @@ func _incoming() -> void:
 
 # Place world labels after the panels so they respect this frame's layout.
 func _map_labels() -> void:
-	var px := size.x / board.ground.zoom_width
 	for h in game.houses:
 		if h.hp <= 0:
 			continue
-		var anchor := board.pos(h.home) + Vector2(0,px*2.6+16)
 		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
-		_banner(anchor,title,Battlefield.PALETTE[h.id],h)
+		_banner(board.banner_position(h),title,Battlefield.PALETTE[h.id],h)
 	for well in game.field.wells:
 		if well.owner == Field.Well.EMPTY:
 			_reward(board.pos(well.center),board.well_label(well),game.elapsed+Battle.DT*board.alpha)

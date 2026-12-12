@@ -30,6 +30,7 @@ var well_rims: Dictionary[Field.Well, PackedVector2Array] = {}
 const STRIDE := int(Field.SIZE.x/Field.CELL)+3
 var population := PackedInt32Array()
 var population_time := -1.0
+var banner_space := PackedVector2Array()
 var visible_units: Array[Spirit] = []
 var depth := PackedVector4Array()
 var rear := PackedVector4Array()
@@ -42,7 +43,8 @@ class Strike:
 	var time: float
 
 var strikes: Dictionary[Vector2i, Strike] = {}
-var wisps: Array[Vector4] = []
+var hurt: Dictionary[Spirit, float] = {}
+var last_owner: Dictionary[Field.Well, int] = {}
 var captures: Dictionary[Field.Well, float] = {}
 var order_at := Vector2.ZERO
 var order_time := -1.0
@@ -78,6 +80,7 @@ func start(sim: Battle) -> void:
 	add_child(ground)
 	ground.build(sim.field)
 	population.resize(STRIDE*(int(Field.SIZE.y/Field.CELL)+3))
+	banner_space.resize(game.houses.size())
 	_scatter(sim.field)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
@@ -87,8 +90,7 @@ func start(sim: Battle) -> void:
 	units.draw.connect(_paint_armies)
 	details.draw.connect(_paint_details)
 	game.struck.connect(_strike)
-	game.spirit_lost.connect(func(at: Vector2, team: int): wisps.append(Vector4(at.x,at.y,team,game.elapsed)))
-	game.claimed.connect(func(well: Field.Well): captures[well] = game.elapsed)
+	game.damaged.connect(func(u: Spirit): hurt[u] = game.elapsed)
 	ground.view(game.houses[0].home.lerp(Field.SIZE / 2, 0.16), 58, size)
 
 # Merge simultaneous impacts on the same spot, keeping critical hits visible.
@@ -153,21 +155,37 @@ func _height(u: Spirit, kind: int, pixels: float) -> float:
 func refresh(fraction: float) -> void:
 	alpha = fraction
 	if population_time != game.elapsed:
-		population_time = game.elapsed
 		population.fill(0)
 		for cell in game.occupied:
 			population[(cell.y+1)*STRIDE + cell.x+1] = game.bins[cell].units.size()
+		# Interpolate banner travel with the troops as a crowd arrives or disperses.
+		for h in game.houses:
+			var target := _density(h.home)
+			var prior := banner_space[h.id].y if game.elapsed-population_time < 0.2 else target
+			banner_space[h.id] = Vector2(prior,move_toward(prior,target,0.2))
+		population_time = game.elapsed
 		for cell in strikes.keys():
 			if game.elapsed-strikes[cell].time >= 0.4:
 				strikes.erase(cell)
-		while not wisps.is_empty() and game.elapsed-wisps[0].w >= 0.8:
-			wisps.pop_front()
-		for well in captures.keys():
-			if well.owner < 0 or game.elapsed-captures[well] >= 0.8:
+		for u in hurt.keys():
+			if (u.hp > 0 and hurt[u] < game.elapsed) or game.elapsed-hurt[u] >= 0.8:
+				hurt.erase(u)
+		for well in game.field.wells:
+			# Defending an already owned ring against a brief contest isn't a new claim.
+			if well.owner >= 0 and well.owner != last_owner.get(well,Field.Well.EMPTY):
+				captures[well] = game.elapsed
+			if well.owner != Field.Well.CONTESTED:
+				last_owner[well] = well.owner
+			if well.owner < 0 or game.elapsed-captures.get(well,-1.0) >= 0.8:
 				captures.erase(well)
 	queue_redraw()
 	units.queue_redraw()
 	details.queue_redraw()
+
+func banner_position(h: House) -> Vector2:
+	var space := banner_space[h.id]
+	var offset := 2.6+4.2*lerpf(space.x,space.y,alpha)
+	return pos(h.home)+Vector2(0,size.x/ground.zoom_width*offset+16)
 
 func _draw() -> void:
 	var scale_px := size.x / ground.zoom_width
@@ -340,16 +358,17 @@ func _paint_armies() -> void:
 				units.draw_texture_rect(UnitArt.WOLF, wolf, false, UnitArt.SHADE)
 			else:
 				_shadow(UnitArt.UNITS[kind], at, pixels * ratio * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
-	_paint_spirits(rear,pixels)
+	_paint_spirits(rear,pixels,true)
 	for h in visible_bases:
 		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
 		var base: Texture2D = UnitArt.BASES[type_for(h.id)]
 		units.draw_texture_rect(base,rect.grow(3),false,Color("221424a6"))
 		units.draw_texture_rect(base, rect, false, PALETTE[h.id])
 	_paint_spirits(depth,pixels)
+	_paint_fallen(pixels,view)
 	depth.append_array(rear)
 
-func _paint_spirits(layer: PackedVector4Array, pixels: float) -> void:
+func _paint_spirits(layer: PackedVector4Array, pixels: float, behind := false) -> void:
 	layer.sort()
 	for point in layer:
 		var u := visible_units[int(point.z)]
@@ -357,7 +376,32 @@ func _paint_spirits(layer: PackedVector4Array, pixels: float) -> void:
 		var w: float = pixels * point.w * UNIT_SIZE[kind]
 		var lean := _stride(u) * 0.09 if u.pos != u.previous else 0.0
 		units.draw_set_transform(Vector2(point.y, point.x), lean, Vector2(-u.face, 1))
-		units.draw_texture_rect(UnitArt.UNITS[kind], Rect2(-w * 0.5, -w * 0.5, w, w), false, PALETTE[u.team])
+		var rect := Rect2(-w * 0.5, -w * 0.5, w, w)
+		units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,PALETTE[u.team])
+		# The cloth shader uses translucent ink as a silhouette mask.
+		if u in hurt and alpha < 0.8:
+			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color("fff9e6",0.78*(1-alpha/0.8)))
+		elif behind and point.w < 0.9:
+			var shade := smoothstep(-1.0,6.0,game.houses[u.team].home.y-u.pos.y)
+			var tint := Color("242041",shade*(1-point.w)*0.84)
+			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,tint)
+	units.draw_set_transform(Vector2.ZERO)
+
+# Only the silhouette lingers. Fallen spirits leave the simulation immediately.
+func _paint_fallen(px: float, view: Rect2) -> void:
+	for u in hurt:
+		if u.hp > 0 or not view.has_point(u.pos):
+			continue
+		var t := (game.elapsed+Battle.DT*alpha-hurt[u])/0.25
+		if t >= 1:
+			continue
+		var kind := type_for(u.team)
+		var w: float = px*(1-0.55*_density(u.pos))*UNIT_SIZE[kind]
+		var scale_xy := Vector2(-u.face*(1+0.12*sin(t*PI)),1-t*t)
+		units.draw_set_transform(pos(u.pos),0,scale_xy)
+		var rect := Rect2(-w*0.5,-w*(0.5+SOLE[kind]),w,w)
+		var tint := Color.WHITE.lerp(PALETTE[u.team],smoothstep(0,0.65,t))
+		units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color(tint,0.96*(1-t*t)))
 	units.draw_set_transform(Vector2.ZERO)
 
 func _paint_details() -> void:
@@ -424,16 +468,20 @@ func _paint_combat(px: float) -> void:
 			var end := at+ray*(0.5+t*0.9)+Vector2(0,t*t*12)
 			details.draw_line(end-ray*(1-t)*0.45,end,Color(CANDLE,fade),3,true)
 	# A fallen spirit leaves a rising ember in its own color.
-	for w in wisps:
-		var t := clampf((now-w.w)/0.8,0,1)
-		var at := pos(Vector2(w.x,w.y))+Vector2(sin(t*TAU)*0.25,-0.7-2.6*t)*px
+	for u in hurt:
+		if u.hp > 0:
+			continue
+		var t := clampf((now-hurt[u])/0.8,0,1)
+		var at := pos(u.pos)+Vector2(sin(t*TAU)*0.21,-0.7-3.1*t)*px
 		if not view.has_point(at):
 			continue
-		var tint := Color(PALETTE[int(w.z)],1-t*t)
+		var tint := Color(PALETTE[u.team],1-t*t)
 		var span := Vector2(14,24)*(1-t*0.6)
 		details.draw_texture_rect(glow,Rect2(at-span,2*span),false,tint)
-		_star(at,11*(1-t),tint,details)
-		_star(at,7*(1-t),Color(Color.WHITE,1-t*t),details)
+		var tail := at+Vector2(-sin(t*TAU)*0.26,minf(1.35,t*4))*px
+		details.draw_colored_polygon([at-Vector2(4,0),at-Vector2(0,7),at+Vector2(4,0),tail],tint)
+		dot(details,at,6*(1-t*t),tint)
+		dot(details,at,3.8*(1-t*t),Color(Color.WHITE,1-t*t))
 
 # Echo the same destination on the minimap without obscuring its objective.
 func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> Rect2:

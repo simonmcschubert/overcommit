@@ -44,6 +44,7 @@ func _run() -> void:
 	_retreat()
 	await _command_buttons()
 	await _battle_layout()
+	_combat_feedback()
 	_auto_attack()
 	_fight()
 	_endings()
@@ -985,8 +986,13 @@ func _battle_layout() -> void:
 	main._input(click)
 	await process_frame
 	check(ui.buttons["raids"]==compact and ui.can_target(last), "Collapsing returns field space")
+	click.position = compact.get_center()
+	main._input(click)
+	for id in range(5,12):
+		main.game.incoming.erase(id)
+	await process_frame
+	check(not ui.raids_expanded and "raids" not in ui.buttons, "A shorter raid list resets expansion")
 	main.free()
-	_combat_feedback()
 
 func _combat_feedback() -> void:
 	var sim := Battle.new(2,781)
@@ -999,17 +1005,37 @@ func _combat_feedback() -> void:
 	guard.pos = well.center
 	sim._update_wells()
 	foe.pos = guard.pos + Vector2.RIGHT
-	foe.hp = 1
 	sim._index(foe)
 	sim._act(guard,sim.houses[0])
 	board.refresh(0.5)
-	check(well in board.captures and board.strikes.size()==1 and board.wisps.size()==1,
+	check(foe in board.hurt and foe.hp>0, "A hit marks the actual surviving target")
+	sim.elapsed += Battle.DT
+	board.refresh(0.5)
+	check(foe not in board.hurt, "The impact flash clears by the next tick")
+	guard.cooldown = 0
+	foe.hp = 1
+	sim._act(guard,sim.houses[0])
+	board.refresh(0.5)
+	check(well in board.captures and board.strikes.size()==1 and foe in board.hurt and foe.hp==0,
 		"A capture and a lethal hit trigger separate visual cues")
 	sim.elapsed += 1
 	sim._update_wells()
 	board.refresh(0.5)
-	check(board.captures.is_empty() and board.strikes.is_empty() and board.wisps.is_empty(),
+	check(board.captures.is_empty() and board.strikes.is_empty() and board.hurt.is_empty(),
 		"Effects expire and a held ring does not replay its capture")
+	var challenger := sim.houses[1].army[1]
+	challenger.pos = well.center
+	for occupant in [Field.Well.CONTESTED,guard.team,challenger.team]:
+		sim.elapsed += Battle.DT
+		sim._update_wells()
+		board.refresh(0.5)
+		check(well.owner==occupant and (well in board.captures)==(occupant==challenger.team),
+			"Only a new owner pulses after a contest")
+		if occupant == Field.Well.CONTESTED:
+			challenger.pos = sim.houses[1].home
+		else:
+			guard.pos = sim.houses[0].home
+			challenger.pos = well.center
 	board.free()
 
 func _retreat() -> void:
