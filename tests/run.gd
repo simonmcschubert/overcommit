@@ -1,5 +1,8 @@
 extends SceneTree
 
+const Order = Battle.Order
+const Stat = House.Stat
+
 var failures := 0
 
 func check(ok: bool, message: String) -> void:
@@ -16,7 +19,10 @@ func _run() -> void:
 	_navigation()
 	_economy()
 	_upgrade_shortcuts()
+	_builds()
+	_upgraded_combat()
 	_commands()
+	_move_only()
 	_shortcuts()
 	_fight()
 	_endings()
@@ -49,7 +55,7 @@ func _difficulty() -> void:
 			for i in 600:
 				main.game._economy(h)
 			check(h.army.size() == 5 + rate, "Base spirits per minute at difficulty %d" % level)
-			check(h.buy(2) and h.interval() < 60.0 / rate, "Spawning upgrade speeds up production")
+			check(h.buy(Stat.SPAWN) and is_equal_approx(h.interval(), 60.0 / (rate * 1.009)), "Spawn bonus scales the chosen base rate")
 	main.free()
 
 func _navigation() -> void:
@@ -79,20 +85,73 @@ func _economy() -> void:
 	var h := sim.houses[0]
 	check(not h.buy(1), "No overdrafts")
 	h.rally = h.home + Vector2.RIGHT * 7
+	h.rally_order = Order.MOVE_ONLY
 	for i in 51:
 		sim.tick()
 	check(h.army.size() == 6 and is_equal_approx(h.gold, 5.1), "Spawning and income")
 	check(h.army.back().destination.distance_to(h.rally) < 1.5, "New unit follows rally")
-	h.gold = 1300
-	for stat in 5:
-		for i in 3:
-			check(h.buy(stat), "Upgrade available")
-		check(not h.buy(stat), "Upgrade level cap")
-	check(h.gold == 0 and h.interval() < 5, "Upgrade prices and spawn speed")
-	check(h.army[0].hp == 87, "Health reaches existing spirits")
-	for i in 2000:
+	check(h.army.back().move_only, "Rally retains move-only order")
+	h.gold = House.PRICE * 3 + 0.5
+	h.army[0].hp -= 10
+	check(h.buy(Stat.HEALTH, House.BATCH), "Buy a partial batch")
+	check(h.levels[Stat.HEALTH] == 3 and h.gold == 0.5, "Charge only for affordable levels")
+	check(is_equal_approx(h.army[0].hp, h.vitality() - 10), "Health preserves missing hit points")
+	h.gold = House.PRICE * 20
+	check(h.buy(Stat.SPAWN, 20) and h.interval() < 5, "Faster spawns")
+	for i in 2500:
 		sim._economy(h)
-	check(h.army.size() == 50 and h.army.back().hp == 87, "Cap and new unit health")
+	check(h.army.size() == House.LIMIT and h.army.back().hp == h.vitality(), "Cap and new unit health")
+
+func _builds() -> void:
+	var sim := Battle.new(8, 765)
+	for h in sim.houses:
+		for i in 6000:
+			sim._economy(h)
+			if h.affordable(1):
+				# Five single-stat builds, a pair, and balanced builds.
+				var stat := h.id if h.id < 5 else h.total_levels() % (2 if h.id == 5 else 5)
+				check(h.buy(stat), "Continuous upgrades")
+		check(h.total_levels() == 100, "Ten minutes of passive income buys 100 levels")
+		if h.id < 5:
+			check(h.levels[h.id] == 100, "Specialize without a level cap")
+			var fresh := House.new(0, Vector2.ZERO)
+			var start := fresh.bonus(h.id, 1)
+			check(is_equal_approx(fresh.bonus(h.id, 60), 60 * start), "Full value for the first 60 levels")
+			var next := h.bonus(h.id, 1) - h.bonus(h.id)
+			check(0 < next and next < start and start < 0.02, "Small, diminishing gains")
+		elif h.id == 5:
+			check(h.levels == [50, 50, 0, 0, 0], "Dual focus")
+		else:
+			check(h.levels == [20, 20, 20, 20, 20], "Balanced build")
+	check(sim.houses[4].bonus(Stat.CRIT, 1000) < 1.0, "Critical chance stays below 100%")
+
+func _upgraded_combat() -> void:
+	var sim := Battle.new(8, 536)
+	var h := sim.houses[0]
+	var u := h.army[0]
+	var enemy := sim.houses[1].army[0]
+	h.gold = 300 * House.PRICE
+	for stat in [Stat.MOVE, Stat.ATTACK, Stat.CRIT]:
+		h.buy(stat, 100)
+	u.pos = h.home
+	sim.order([u], h.home + Vector2.RIGHT * 6, Order.MOVE_ONLY)
+	sim._act(u, h)
+	check(u.pos.distance_to(h.home) > Battle.SPEED * Battle.DT, "Travel speed affects movement")
+	enemy.pos = u.pos + Vector2.RIGHT * 2
+	enemy.hp = 5000
+	sim.nearby[Vector2i(enemy.pos / Battle.BIN)] = [enemy]
+	sim.order([u], h.home, Order.ATTACK_MOVE)
+	var hits := 0
+	var crits := 0
+	for i in 200:
+		var before := enemy.hp
+		sim._act(u, h)
+		if enemy.hp < before:
+			hits += 1
+		if before - enemy.hp == 20:
+			crits += 1
+	check(hits > 20, "Attack speed increases sustained damage")
+	check(crits > 0 and crits < hits, "Critical chance doubles some hits")
 
 func _upgrade_shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()
@@ -186,9 +245,32 @@ func _shortcuts() -> void:
 	check(u.cooldown > 0, "Spirits fight again after arriving")
 	key.keycode = KEY_X
 	main._input(key)
-	check(h.rally == h.home, "X resets rally")
+	check(h.rally == h.home and h.rally_order == Order.ATTACK_MOVE, "X resets rally")
 	for spirit in h.army:
 		check(spirit.move_only and spirit.destination.distance_to(h.home) < 5, "X recalls everyone")
+
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.position = main.ui.minimap.get_center()
+	click.pressed = true
+	main._input(click)
+	check(u.disengage > 0, "Right click defaults to advance")
+	main._action("attack_move")
+	main._input(click)
+	check(not u.move_only and u.disengage == 0, "Selected attack-move engages immediately")
+	click.shift_pressed = true
+	main._input(click)
+	check(u.move_only and main.board.command == Order.ATTACK_MOVE, "Shift moves only once")
+	main._action("move_only")
+	click.shift_pressed = false
+	main._input(click)
+	check(u.move_only, "Move-only button applies to right clicks")
+	main.board.base_selected = true
+	main.board.selected.clear()
+	main._input(click)
+	check(h.rally_order == Order.MOVE_ONLY, "Rally uses selected order")
+	main._input(key)
+	check(h.rally == h.home and h.rally_order == Order.ATTACK_MOVE, "Retreat clears move-only rally")
 
 	var wheel := InputEventMouseButton.new()
 	wheel.pressed = true
@@ -198,6 +280,41 @@ func _shortcuts() -> void:
 		main._input(wheel)
 		check(main.board.ground.zoom_width == width, "Wheel input leaves the view unchanged")
 	main.free()
+
+func _move_only() -> void:
+	var sim := Battle.new(8, 144)
+	var h := sim.houses[0]
+	var other := sim.houses[1]
+	var u := h.army[0]
+	var enemy := other.army[0]
+	u.pos = other.home - Vector2.RIGHT * 8
+	enemy.pos = other.home + Vector2.RIGHT
+	sim.nearby[Vector2i(enemy.pos / Battle.BIN)] = [enemy]
+	var target := other.home + Vector2.RIGHT * 3
+	sim.order([u], target)
+	sim.order([u], target, Order.MOVE_ONLY)
+	for i in 44:
+		sim._act(u, h)
+	check(u.pos == target and not u.move_only, "Move only lasts until arrival")
+	check(enemy.hp == 60 and other.shield == House.MAX_SHIELD, "Bypass both bases and enemies")
+	sim._act(u, h)
+	check(enemy.hp == 50, "Guard on arrival")
+	u.cooldown = 0
+	u.chase_delay = 1.5
+	sim._act(u, h)
+	check(enemy.hp == 40, "Chase limit never prevents an in-range strike")
+
+	var barrier := sim.field.barriers[0]
+	var offset := Vector2.RIGHT * (barrier.radii.x + 1)
+	u.pos = barrier.center - offset
+	sim.order([u], barrier.center + offset, Order.MOVE_ONLY)
+	check(u.waypoints.size() > 1, "Move-only detour")
+	for i in 150:
+		if u.waypoints.is_empty():
+			break
+		check(u.move_only, "Keep move-only across waypoints")
+		sim._act(u, h)
+	check(u.pos == u.destination and not u.move_only, "Finish detour")
 
 func _fight() -> void:
 	var sim := Battle.new(8, 144)
