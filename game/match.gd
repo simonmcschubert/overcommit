@@ -8,6 +8,9 @@ signal warning
 # A normal right click briefly breaks contact. Attack-move engages immediately.
 enum Order { ADVANCE, ATTACK_MOVE, MOVE_ONLY, RETREAT }
 
+enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
+const BOT_SPIRITS_PER_MINUTE := [6, 9, House.SPIRITS_PER_MINUTE, 15, 18]
+
 const DT := 0.1
 const SIGHT := 5.2
 const REACH := 2.45
@@ -26,13 +29,15 @@ var ended := false
 var serial := 0
 var nearby := {}
 
-func _init(count: int, map_seed: int, demo := false) -> void:
+func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL) -> void:
 	rng.seed = map_seed
 	field = Field.new(count, rng)
 	remaining = count
 	autopilot = demo
 	for i in count:
 		var house := House.new(i, field.homes[i])
+		if i != 0:
+			house.base_spawn_rate = BOT_SPIRITS_PER_MINUTE[difficulty]
 		houses.append(house)
 		house.think = rng.randf_range(0.0, 1.0)
 		for j in 5:

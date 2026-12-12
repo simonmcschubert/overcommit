@@ -4,6 +4,7 @@ extends RefCounted
 const MAX_HP := 960.0
 const MAX_SHIELD := 480.0
 const LIMIT := 50
+const SPIRITS_PER_MINUTE := 12
 const COSTS := [40, 80, 140]
 const STATS := ["Attack rate", "Vitality", "Spawning", "Travel speed", "Critical hits"]
 const EFFECTS := ["10% faster attacks", "15% more health", "10% faster production", "10% faster movement", "+5 points of critical chance"]
@@ -14,6 +15,7 @@ var hp := MAX_HP
 var shield := MAX_SHIELD
 var since_hit := 100.0
 var gold := 0.0
+var base_spawn_rate := SPIRITS_PER_MINUTE
 var spawn := 0.0
 var rally: Vector2
 var levels: Array[int] = [0, 0, 0, 0, 0]
@@ -35,7 +37,7 @@ func vitality() -> float:
 	return 60.0 * (1.0 + 0.15 * levels[1])
 
 func interval() -> float:
-	return 5.0 / (1.0 + 0.10 * levels[2])
+	return 60.0 / base_spawn_rate / (1.0 + 0.10 * levels[2])
 
 func price(stat: int) -> int:
 	return COSTS[levels[stat]] if levels[stat] < COSTS.size() else -1

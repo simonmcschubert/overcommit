@@ -15,6 +15,10 @@ tar -xzf Overcommit-linux-x86_64.tar.gz
 
 Open **Overcommit** in the desktop launcher. The installer copies the executable and icon into `$XDG_DATA_HOME/overcommit` and creates `applications/overcommit.desktop` under the same data root. The default root is `~/.local/share`. No administrator access, game engine installation or network connection is needed to play. For a portable session, run `./Overcommit/overcommit` directly.
 
+## Choose a difficulty
+
+Every army starts with five identical spirits. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+
 ## Command the spirits
 
 - **WASD** pans. **Space** returns to the red hand.

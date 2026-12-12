@@ -18,7 +18,7 @@ func _ready() -> void:
 
 func start() -> void:
 	_clear()
-	game = Battle.new(ui.bots + 1, randi())
+	game = Battle.new(ui.bots + 1, randi(), false, ui.difficulty)
 	board = Battlefield.new()
 	add_child(board)
 	move_child(board, 0)
@@ -138,6 +138,9 @@ func _action(id: String) -> void:
 			ui.mode = ui.previous_mode
 		"plus", "minus":
 			ui.bots += 1 if id == "plus" else -1
+			ui.save()
+		"easier", "harder":
+			ui.difficulty += 1 if id == "harder" else -1
 			ui.save()
 		"sound":
 			ui.sound = not ui.sound

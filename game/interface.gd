@@ -29,6 +29,9 @@ var profile := ConfigFile.new()
 var bots := 9:
 	set(value):
 		bots = clampi(value, 1, 11)
+var difficulty: int = Battle.Difficulty.NORMAL:
+	set(value):
+		difficulty = clampi(value, Battle.Difficulty.VERY_EASY, Battle.Difficulty.VERY_HARD)
 var sound := true
 var buttons := {}
 var hints := {}
@@ -47,10 +50,12 @@ func _ready() -> void:
 	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
 	profile.load("user://settings.cfg")
 	bots = profile.get_value("settings", "bots", bots)
+	difficulty = profile.get_value("settings", "difficulty", difficulty)
 	sound = profile.get_value("settings", "sound", true)
 
 func save() -> void:
 	profile.set_value("settings", "bots", bots)
+	profile.set_value("settings", "difficulty", difficulty)
 	profile.set_value("settings", "sound", sound)
 	profile.set_value("settings", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	profile.save("user://settings.cfg")
@@ -116,6 +121,11 @@ func _draw() -> void:
 		else:
 			_menu()
 
+func _stepper(at: Vector2, label: String, less: String, more: String) -> void:
+	_button(less, "−", Rect2(at, Vector2(54,46)))
+	_button(more, "+", Rect2(at + Vector2(358,0), Vector2(54,46)))
+	_text(label, at + Vector2(0,30), 22, LIGHT, 412, true)
+
 func _menu() -> void:
 	var center := size / 2
 	var title := "OVERCOMMIT"
@@ -123,32 +133,37 @@ func _menu() -> void:
 		title = result
 	elif mode == Mode.PAUSE:
 		title = "Paused"
-	var rect := Rect2(center - Vector2(278,265), Vector2(556,530))
+	var extent := Vector2(556, 620 if mode == Mode.TITLE else 530)
+	var rect := Rect2(center - extent / 2, extent)
 	_panel(rect, Color("171313f2"), GOLD)
-	var origin_y := center.y - 205
+	var origin_y := rect.position.y + 60
 	var left := center.x - 206
-	_text("✦    T H E    B E L L    S P I R I T S    ✦", Vector2(left, origin_y), 14, GOLD, 412)
+	var level: String = Battle.Difficulty.keys()[difficulty].capitalize()
+	var banner := "T H E    B E L L    S P I R I T S" if mode == Mode.TITLE else level.to_upper() + " DIFFICULTY"
+	_text("✦    %s    ✦" % banner, Vector2(left, origin_y), 14, GOLD, 412)
 	_text(title, Vector2(center.x - 272,origin_y + 75), 55, LIGHT, 544, true)
 	if mode == Mode.RESULTS:
 		_text("%s   ·   %d spirits defeated   ·   Rank %d / %d" % [_clock(), game.houses[0].kills, 1 if result == "Victory" else game.remaining + 1, game.houses.size()], Vector2(left,center.y - 72), 18, LIGHT, 412)
 	elif mode == Mode.TITLE:
-		_text("Protect the sun. Be the last sanctuary standing.", Vector2(center.x - 255, center.y - 90), 18, MUTED, 510)
-		_button("minus", "−", Rect2(left,center.y - 61,54,46))
-		_button("plus", "+", Rect2(left+358,center.y - 61,54,46))
-		_text("1 rival" if bots == 1 else "%d rivals" % bots,Vector2(left,center.y - 31),22,LIGHT,412,true)
+		_text("Protect the sun. Be the last sanctuary standing.", Vector2(center.x - 255, origin_y + 115), 18, MUTED, 510)
+		_stepper(Vector2(left, origin_y + 144), "1 rival" if bots == 1 else "%d rivals" % bots, "minus", "plus")
+		_stepper(Vector2(left, origin_y + 202), "Difficulty   ·   " + level, "easier", "harder")
+		var rates := "Base spawn rate   ·   You %d/min   ·   Each rival %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
+		_text(rates, Vector2(center.x - 255, origin_y + 278), 16, MUTED, 510)
 	else:
 		_text("%s   ·   %d sanctuaries standing" % [_clock(), game.remaining], Vector2(left,center.y - 70), 19, MUTED, 412)
 	var title_button := "Begin battle" if mode == Mode.TITLE else ("Play again" if mode == Mode.RESULTS else "Resume")
-	_button("primary", title_button, Rect2(left,center.y + 6,412,60), true)
-	_button("help", "How to play", Rect2(left,center.y + 78,200,50))
-	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left+212,center.y + 78,200,50))
-	_button("fullscreen", "Windowed" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "Fullscreen", Rect2(left,center.y + 140,200,50))
-	_button("quit", "Quit" if mode == Mode.TITLE else ("End match" if mode == Mode.PAUSE else "Main menu"), Rect2(left+212,center.y + 140,200,50))
+	var actions_y := rect.end.y - 259
+	_button("primary", title_button, Rect2(left,actions_y,412,60), true)
+	_button("help", "How to play", Rect2(left,actions_y + 72,200,50))
+	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left+212,actions_y + 72,200,50))
+	_button("fullscreen", "Windowed" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "Fullscreen", Rect2(left,actions_y + 134,200,50))
+	_button("quit", "Quit" if mode == Mode.TITLE else ("End match" if mode == Mode.PAUSE else "Main menu"), Rect2(left+212,actions_y + 134,200,50))
 	var matches: int = profile.get_value("stats", "matches", 0)
 	var wins: int = profile.get_value("stats", "wins", 0)
 	var kills: int = profile.get_value("stats", "kills", 0)
 	var stats := "Battles  %d     ·     Wins  %d     ·     Kills  %d" % [matches,wins,kills]
-	_text(stats, Vector2(left,center.y + 231), 16, MUTED, 412)
+	_text(stats, Vector2(left,rect.end.y - 34), 16, MUTED, 412)
 
 func _help() -> void:
 	var corner := size / 2 - Vector2(398,367)
