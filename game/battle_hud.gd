@@ -62,22 +62,22 @@ func _hud() -> void:
 	var h := game.houses[0]
 	var width := minf(1584,size.x-32)
 	var left := (size.x-width)/2
-	var bottom := size.y-15
-	map_frame = Rect2(left,bottom-225,268,225)
-	minimap = Rect2(left+10,bottom-192,248,182)
-	deck = Rect2(left+278,bottom-196,width-278,196)
-	resources = Rect2(16,16,677,62)
+	var bottom := size.y-10
+	map_frame = Rect2(left,bottom-198,264,198)
+	minimap = map_frame.grow(-8)
+	deck = Rect2(left+274,bottom-150,width-274,150)
+	resources = Rect2(16,16,638,62)
 	hud_panels.assign([resources,map_frame,deck])
 	_resources(h)
-	_panel(map_frame)
+	_plate(map_frame,TILE,INK,BRASS,8)
 	atlas.draw(board,minimap)
-	_home_status(h)
-	_panel(deck)
+	_map_status(h)
+	_plate(deck,Color("1b3042fc"),Color("0b1623fc"),BRASS,9)
 	var orders_width := roundf(deck.size.x * 0.437)
 	var divider := deck.position.x+orders_width
-	draw_line(Vector2(divider,bottom-180),Vector2(divider,bottom-16),LINE)
-	_orders(deck.position+Vector2(14,12),orders_width-28)
-	_upgrades(h,Vector2(divider+14,bottom-184),deck.end.x-divider-28)
+	draw_line(Vector2(divider,deck.position.y+12),Vector2(divider,bottom-12),LINE)
+	_orders(deck.position+Vector2(12,4),orders_width-24)
+	_upgrades(h,Vector2(divider+12,deck.position.y+4),deck.end.x-divider-24)
 	_incoming()
 	if game.elapsed < danger_until:
 		var warning := Rect2(16,87,334,42)
@@ -90,19 +90,25 @@ func _hud() -> void:
 func _resources(h: House) -> void:
 	_panel(resources)
 	var at := resources.position+Vector2(0,31)
-	_icon(Icon.GOLD,at+Vector2(30,0),29)
-	_left(str(h.whole_gold()),at+Vector2(53,0),23,GOLD,bold)
-	_right("+%.1f/s" % h.income(),at+Vector2(189,0),17,GOLD)
-	_icon(Icon.ARMY,at+Vector2(232,0),26,IVORY)
+	_icon(Icon.GOLD,at+Vector2(31,0),29)
+	_left(str(h.whole_gold()),at+Vector2(56,-11),21,GOLD,bold)
+	_left("+%.1f/s" % h.income(),at+Vector2(56,12),16,GOLD)
+	_icon(Icon.ARMY,at+Vector2(162,0),26,IVORY)
+	_left("%d spirits" % h.army.size(),at+Vector2(185,-11),19,LIGHT)
 	var speed := h.spawn_multiplier()
-	_left("%d spirits" % h.army.size(),at+Vector2(254,-10 if speed<1 else 0),19,LIGHT)
-	if speed<1:
-		var speed_label := "Spawning paused" if speed==0 else "Spawn speed %d%%" % roundi(speed*100)
-		_left(speed_label,at+Vector2(254,12),14,GOLD)
-	_icon(Icon.SHRINE,at+Vector2(412,0),24,IVORY)
-	_left("%d standing" % game.remaining,at+Vector2(433,0),19)
-	_text(_clock(),at+Vector2(617,0),21,IVORY,bold)
-	for x in [206,384,559]:
+	var spawn := "+%.1f/min" % (60.0/h.interval()) if speed>0 else "Spawning paused"
+	if speed>0 and speed<1:
+		spawn = "Spawn speed %d%%" % roundi(speed*100)
+	_left(spawn,at+Vector2(185,12),15 if speed<1 else 16,GOLD if speed<1 else MUTED)
+	_icon(Icon.STONE,at+Vector2(351,-12),19,IVORY)
+	_left("Stone %d" % ceili(h.hp),at+Vector2(370,-12),17,IVORY)
+	_icon(Icon.SHIELD,at+Vector2(351,12),19,Color("90dff4"))
+	_left("Shield %d" % ceili(h.shield),at+Vector2(370,12),17,LIGHT)
+	_icon(Icon.TIME,at+Vector2(505,-12),18,IVORY)
+	_left(_clock(),at+Vector2(523,-12),18,IVORY,bold)
+	_icon(Icon.SHRINE,at+Vector2(505,12),19,MUTED)
+	_left("%d standing" % game.remaining,at+Vector2(523,12),17,LIGHT)
+	for x in [135,328,482]:
 		draw_line(at+Vector2(x,-14),at+Vector2(x,14),LINE)
 	_button("help","Controls",Rect2(size.x-302,16,145,54),false,Icon.BOOK,17)
 	_button("pause","Pause",Rect2(size.x-147,16,131,54),false,Icon.PAUSE,17)
@@ -110,12 +116,7 @@ func _resources(h: House) -> void:
 	hud_panels.append(buttons["help"])
 	hud_panels.append(buttons["pause"])
 
-func _home_status(h: House) -> void:
-	var at := map_frame.position+Vector2(0,17)
-	_icon(Icon.STONE,at+Vector2(25,0),21,IVORY)
-	_left("Stone %d" % ceili(h.hp),at+Vector2(43,0),16,IVORY)
-	_icon(Icon.SHIELD,at+Vector2(151,0),20,Color("90dff4"))
-	_left("Shield %d" % ceili(h.shield),at+Vector2(167,0),16,LIGHT)
+func _map_status(h: House) -> void:
 	# Keep map intelligence separate from orders, including while aiming.
 	var y := map_frame.position.y
 	for message: String in [h.shield_status(), atlas.hint]:
@@ -147,16 +148,16 @@ func _orders(at: Vector2, width: float) -> void:
 	var keys := ["1","2","3","4","R","C","X","home"]
 	for index in keys.size():
 		var id: String = keys[index]
-		var box := Rect2(at+Vector2((index%4)*step,37+(index/4)*73),Vector2(step-6,66))
+		var box := Rect2(at+Vector2((index%4)*step,30+(index/4)*56),Vector2(step-6,51))
 		buttons[id] = box
 		var active: bool = pending==id
 		var bg := Color("75412b") if active else TILE
 		if hovered==id:
 			bg = bg.lightened(0.10)
-		_plate(box,bg,Color("45251b") if active else INK,GOLD if active or hovered==id else LINE,5)
+		_plate(box,bg,Color("45251b") if active else INK,GOLD if active or hovered==id else Color("ffffff20"),4)
 		var home: bool = id=="home"
 		var w := 58 if home else 25
-		var p := box.position+Vector2(10,21)
+		var p := box.position+Vector2(10,15)
 		_keycap("Space" if home else id,p+Vector2(w/2,0),w,GOLD if not home else MUTED)
 		var title: String = "Home" if home else COMMANDS[id][0]
 		var count := -1
@@ -166,7 +167,7 @@ func _orders(at: Vector2, width: float) -> void:
 		else:
 			var icon: int = {"C":Icon.FLAG,"X":Icon.RECALL,"home":Icon.HOME}[id]
 			_icon(icon,p+Vector2(box.size.x-31,0),20,Color("ff9880") if id=="X" else IVORY)
-		_text(title,box.get_center()+Vector2(0,15),17,LIGHT if count!=0 else MUTED)
+		_text(title,box.get_center()+Vector2(0,10),17,LIGHT if count!=0 else MUTED)
 
 func _upgrades(h: House, at: Vector2, width: float) -> void:
 	var manual := h.build == Build.MANUAL
@@ -182,21 +183,21 @@ func _upgrades(h: House, at: Vector2, width: float) -> void:
 	for i in 6:
 		var id := "buy"+str(i)
 		var count := h.affordable(i,amount)
-		var box := Rect2(at+Vector2(step*i,37),Vector2(step-6,97))
+		var box := Rect2(at+Vector2(step*i,30),Vector2(step-6,70))
 		buttons[id] = box
 		var point := box.get_center()
 		var tone: Color = ACCENTS[i]
-		var edge := GOLD if i == upcoming or hovered==id else (Color(tone,0.64) if i in h.priorities else LINE)
+		var edge := GOLD if i == upcoming or hovered==id else (Color(tone,0.64) if i in h.priorities else Color("ffffff20"))
 		var bg := Color("304454") if hovered==id else TILE
 		_plate(box,bg.lerp(tone,0.09 if count else 0.02),INK,edge,5)
-		_icon(i,point+Vector2(-16,-23),32,tone)
-		_left(str(h.levels[i]),point+Vector2(7,-23),18,IVORY,bold)
-		_text("Regen" if i==Stat.REGEN else House.STATS[i],point+Vector2(0,7),16)
-		_icon(Icon.GOLD,point+Vector2(-13,31),17,GOLD if count else MUTED)
-		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,31),16,GOLD if count else MUTED,bold)
+		_icon(i,point+Vector2(-16,-18),27,tone)
+		_left(str(h.levels[i]),point+Vector2(7,-18),18,IVORY,bold)
+		_text("Regen" if i==Stat.REGEN else House.STATS[i],point+Vector2(0,5),16)
+		_icon(Icon.GOLD,point+Vector2(-13,24),16,GOLD if count else MUTED)
+		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,24),16,GOLD if count else MUTED,bold)
 		if upcoming==i:
 			_diamond(Vector2(point.x,box.position.y),5)
-	_build_buttons(h.build,at+Vector2(0,140),width)
+	_build_buttons(h.build,at+Vector2(0,105),width)
 	if hovered.begins_with("buy") or hovered.begins_with("build"):
 		_info(h,int(hovered.right(1)),amount)
 
@@ -214,11 +215,11 @@ func _build_buttons(selected: int, at: Vector2, width: float) -> void:
 		var id := "build"+str(i)
 		var left := roundf(x)
 		x += widths[i] + padding/names.size()
-		var box := Rect2(at+Vector2(left,0),Vector2(roundf(x)-left-4,36))
+		var box := Rect2(at+Vector2(left,0),Vector2(roundf(x)-left-4,32))
 		buttons[id] = box
 		var active := selected==i
 		var bg := Color("415e72") if hovered==id else TILE
-		_plate(box,GOLD if active else bg,Color("dbab60") if active else bg.darkened(0.24),IVORY if active else LINE,4)
+		_plate(box,GOLD if active else bg,Color("dbab60") if active else bg.darkened(0.24),IVORY if active else Color("ffffff20"),4)
 		_text(names[i],box.get_center(),16,INK if active else LIGHT,bold if active else null)
 
 func _info(h: House, index: int, amount: int) -> void:
@@ -295,12 +296,32 @@ func _map_labels() -> void:
 		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
 		_banner(anchor,title,Battlefield.PALETTE[h.id],h)
 	for well in game.field.wells:
+		if well.owner == Field.Well.EMPTY:
+			var at := board.pos(well.center) + Vector2(0,22)
+			var fade := _label_opacity(Rect2(at-Vector2(35,12),Vector2(70,24)))
+			if fade > 0:
+				var caption := board.well_label(well).trim_prefix("◆ ")
+				var origin := at+Vector2(-35,6)
+				draw_string_outline(ThemeDB.fallback_font,origin,caption,HORIZONTAL_ALIGNMENT_CENTER,70,17,4,Color(IVORY,fade))
+				draw_string(ThemeDB.fallback_font,origin,caption,HORIZONTAL_ALIGNMENT_CENTER,70,17,Color(INK,fade))
+			continue
 		var dir := Vector2.UP if well.owner == Field.Well.CONTESTED else Vector2.DOWN
 		var anchor := board.pos(well.center + dir * Field.WELL_RADIUS) + dir * 16
 		var label := board.well_label(well)
 		if well.owner >= 0:
 			label = ("Yours   " if well.owner == 0 else "Rival %d   " % (well.owner+1)) + label
 		_banner(anchor,label,Battlefield.well_color(well))
+
+# Fade near the viewport and panel edges instead of clipping the text.
+func _label_opacity(box: Rect2) -> float:
+	var margin := box.position.min(size-box.end)
+	var gap := minf(margin.x,margin.y)
+	for panel in hud_panels:
+		if gap <= 6:
+			return 0.0
+		var distance := (panel.position-box.end).max(box.position-panel.end)
+		gap = minf(gap,maxf(distance.x,distance.y))
+	return smoothstep(6,22,gap)
 
 func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 	if not Rect2(Vector2.ZERO,size).has_point(at):
@@ -311,22 +332,20 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 	if h:
 		half = maxf(half,59)
 	var bounds := Rect2(at-Vector2(half,15),Vector2(2*half,56 if recharge else 34))
-	if not Rect2(Vector2.ZERO,size).encloses(bounds):
+	var fade := _label_opacity(bounds)
+	if fade == 0:
 		return
-	for panel in hud_panels:
-		if panel.intersects(bounds):
-			return
 	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
 		at+Vector2(half,0),at+Vector2(half-12,14),at+Vector2(12-half,14),at+Vector2(-half,0)])
-	draw_colored_polygon(shape.slice(0,6),Battlefield.INK)
-	draw_polyline(shape,Color("997643"),1.5,true)
-	draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,IVORY)
+	draw_colored_polygon(shape.slice(0,6),Color(Battlefield.INK,fade))
+	draw_polyline(shape,Color(BRASS,fade),1.5,true)
+	draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,Color(IVORY,fade))
 	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h else 3)
-	draw_rect(bar.grow(1),Battlefield.INK)
+	draw_rect(bar.grow(1),Color(Battlefield.INK,fade))
 	if h:
 		bar.size.x *= h.hp/House.MAX_HP
-	draw_rect(bar,color)
+	draw_rect(bar,Color(color,fade))
 	if recharge:
 		var origin := at+Vector2(-100,35)
-		draw_string_outline(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,5,INK)
-		draw_string(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,GOLD)
+		draw_string_outline(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,5,Color(INK,fade))
+		draw_string(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,Color(GOLD,fade))

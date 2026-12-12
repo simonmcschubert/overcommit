@@ -107,8 +107,8 @@ func _panel(r: Rect2, large := false) -> void:
 			_diamond(p + side * 16, 3)
 
 func _keycap(value: String, at: Vector2, width := 25.0, color := IVORY) -> void:
-	var box := Rect2(at.x - width/2, at.y - 12, width, 24)
-	_plate(box, Color("091421b0"), Color("101b26cf"), Color(color, 0.4), 3)
+	var box := Rect2(at.x - width/2, at.y - 11, width, 22)
+	_plate(box, INK, INK, Color(color, 0.28), 3)
 	_text(value, at, 15, color, bold)
 
 func _button(id: String, title: String, box: Rect2, primary := false, icon := -1, px := 19) -> void:

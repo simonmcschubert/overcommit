@@ -64,7 +64,7 @@ Use **WASD** or click and drag the minimap to pan. **Space** centers the view on
 
 ### Read the minimap
 
-The red bell marks home, the flag marks your rally point and the white corners show your view. Rival sanctuaries are diamonds. One dot below a diamond means 1–8 defenders, two mean 9–16 and three mean 17 or more. Hover for the exact count in the orders panel.
+The red bell marks home, the flag marks your rally point and the white corners show your view. Rival sanctuaries are diamonds. One dot below a diamond means 1–8 defenders, two mean 9–16 and three mean 17 or more. Hover for the exact count above the minimap.
 
 Gold rings are free to claim. A colored ring belongs to that army, a check marks yours and crossed swords mean the ring is contested. Hover over a ring to see its income.
 
@@ -107,7 +107,7 @@ Ten minutes of passive income gives you 600 gold. That buys 54 levels in one sta
 
 ## Development
 
-Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and team-colored sprites. AI generated the artwork for this game.
+Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and team-colored sprites. The game uses AI-generated art and original vector graphics. The heading font is DejaVu Serif. Its [font notice](art/DejaVuSerif.txt) is included in the game.
 
 ```sh
 godot --headless --import

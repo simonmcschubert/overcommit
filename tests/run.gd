@@ -886,6 +886,14 @@ func _battle_layout() -> void:
 		await process_frame
 		var actions := ui.buttons.keys()
 		check(actions.size() == 24, "All commands and purchases stay one click away")
+		check(ui.deck.position.y >= extent.y*0.83, "Commands leave the upper 83% free")
+		check(ui.minimap.size == Vector2(248,182), "Compact controls preserve minimap precision")
+		var badge := Rect2(ui.deck.position+Vector2(60,-34),Vector2(120,30))
+		check(ui._label_opacity(badge)==0, "A world label cannot touch a panel")
+		badge.position.y -= 10
+		check(is_equal_approx(ui._label_opacity(badge),0.5), "Labels fade at the panel edge")
+		badge.position.y -= 10
+		check(ui._label_opacity(badge)==1, "Labels away from panels stay clear")
 		for id in actions:
 			var box: Rect2 = ui.buttons[id]
 			check(Rect2(Vector2.ZERO,extent).encloses(box), "Visible battle button " + id)
@@ -946,6 +954,15 @@ func _battle_layout() -> void:
 	check(ui.notice.contains("No spirits available"), "A second dispatch explains the empty garrison")
 	main.start()
 	check(ui.danger_until==0 and ui.notice.is_empty(), "A new battle clears warnings and order feedback")
+	var house := main.game.houses[0]
+	var base := house.home
+	check(main.board._density(base)==0, "Small formations keep their normal scale")
+	while house.army.size() < House.ARMY_LIMIT:
+		main.game._spawn(house)
+	main.game.tick()
+	main.board.refresh(0.5)
+	check(main.board._density(base)>0, "Crowded ranks leave space around the sanctuary")
+	check(main.game.forces().home.size()==House.ARMY_LIMIT, "Every guard remains available")
 	main.free()
 
 func _retreat() -> void:

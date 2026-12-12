@@ -11,6 +11,7 @@ const UNIT_SIZE := [1.90, 1.42, 2.26, 2.24, 2.14]
 const SOLE := [0.48, 0.45, 0.35, 0.25, 0.48]
 const BASE_SIZE := 6.1
 const RIDGE := preload("res://art/ridge.png")
+const PLAZA := preload("res://art/plaza.svg")
 const POOL := preload("res://art/pool.png")
 const OUTCROP := preload("res://art/outcrop.svg")
 const INK := Color("111d2df5")
@@ -24,9 +25,14 @@ var alpha := 0.0
 var units := Node2D.new()
 var details := Node2D.new()
 var outcrops := PackedVector4Array()
+var well_rims: Dictionary[Field.Well, PackedVector2Array] = {}
+# Pad both sides of the simulation grid for interpolation at the map edges.
+const STRIDE := int(Field.SIZE.x/Field.CELL)+3
+var population := PackedInt32Array()
+var population_time := -1.0
 var visible_units: Array[Spirit] = []
-var depth := PackedVector3Array()
-var rear := PackedVector3Array()
+var depth := PackedVector4Array()
+var rear := PackedVector4Array()
 var visible_bases: Array[House] = []
 var flashes := []
 var order_at := Vector2.ZERO
@@ -34,12 +40,13 @@ var order_time := -1.0
 
 # Batch the many small circles as tinted quads.
 static var disc := _disc()
+static var glow := _disc(true)
 
-static func _disc() -> Texture2D:
+static func _disc(soft := false) -> Texture2D:
 	var texture := GradientTexture2D.new()
 	texture.gradient = Gradient.new()
 	var clear := Color(1, 1, 1, 0)
-	texture.gradient.offsets = PackedFloat32Array([0.96, 1.0])
+	texture.gradient.offsets = PackedFloat32Array([0.0 if soft else 0.96, 1.0])
 	texture.gradient.colors = PackedColorArray([Color.WHITE, clear])
 	texture.fill = GradientTexture2D.FILL_RADIAL
 	texture.fill_from = Vector2(0.5, 0.5)
@@ -50,6 +57,9 @@ static func dot(canvas: CanvasItem, at: Vector2, radius: float, color: Color) ->
 	var extent := Vector2.ONE * radius
 	canvas.draw_texture_rect(disc, Rect2(at - extent, extent * 2), false, color)
 
+func _glow(at: Vector2, radius: Vector2, color: Color) -> void:
+	draw_texture_rect(glow, Rect2(at-radius,2*radius), false, color)
+
 func start(sim: Battle) -> void:
 	game = sim
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,6 +68,7 @@ func start(sim: Battle) -> void:
 	ground = Terrain.new()
 	add_child(ground)
 	ground.build(sim.field)
+	population.resize(STRIDE*(int(Field.SIZE.y/Field.CELL)+3))
 	_scatter(sim.field)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
@@ -97,26 +108,27 @@ func _landmarks(px: float, screen: Rect2) -> void:
 func pos(p: Vector2) -> Vector2:
 	return ground.project(p, size)
 
-func foot(u: Spirit) -> Vector2:
-	return pos(u.previous.lerp(u.pos, alpha))
-
 func type_for(team: int) -> int:
 	return unit_type if team == 0 else team % UnitArt.NAMES.size()
 
 func _stride(u: Spirit) -> float:
 	return sin((game.elapsed + alpha * Battle.DT) * 8.0 + u.serial * 2.4)
 
-func height(u: Spirit) -> float:
-	var kind := type_for(u.team)
+func _height(u: Spirit, kind: int, pixels: float) -> float:
 	var lift := 0.0
 	if kind == UnitArt.Type.SPRINGHEEL:
 		lift = 0.52 * absf(_stride(u))
 	elif u.pos != u.previous:
 		lift = 0.12 * absf(_stride(u))
-	return (UNIT_SIZE[kind] * SOLE[kind] + lift) * size.x / ground.zoom_width
+	return (UNIT_SIZE[kind] * SOLE[kind] + lift) * pixels
 
 func refresh(fraction: float) -> void:
 	alpha = fraction
+	if population_time != game.elapsed:
+		population_time = game.elapsed
+		population.fill(0)
+		for cell in game.occupied:
+			population[(cell.y+1)*STRIDE + cell.x+1] = game.bins[cell].units.size()
 	while not flashes.is_empty() and flashes[0][4] + 0.3 <= game.elapsed:
 		flashes.pop_front()
 	queue_redraw()
@@ -133,6 +145,7 @@ func _draw() -> void:
 		var frame := Rect2(pos(b.center) - radius, 2 * radius)
 		if not screen.intersects(frame.grow(scale_px * 6)):
 			continue
+		_glow(frame.get_center()+Vector2(-1,0.6)*scale_px,radius*1.6,Color("713a6c45"))
 		if b.lake:
 			draw_texture_rect(POOL, frame.grow(scale_px * 0.7), false)
 			for i in 9:
@@ -156,9 +169,12 @@ func _draw() -> void:
 		var color: Color = PALETTE[h.id]
 		var radius := 3.1 * scale_px
 		draw_set_transform(at, 0, Vector2(1, Terrain.TILT))
+		_glow(Vector2(0,5),Vector2.ONE*radius*1.35,Color("4427479a"))
 		draw_circle(Vector2.ZERO, radius, SHADE)
-		draw_arc(Vector2.ZERO, radius, 0, TAU, 64, color if h.hp > 0 else Color.DIM_GRAY, 2.5, true)
-		draw_arc(Vector2.ZERO, radius * 0.94, 0, TAU, 64, CANDLE, 1.0, true)
+		if h.hp > 0:
+			var plaza := Vector2.ONE*radius
+			draw_texture_rect(PLAZA,Rect2(-plaza, 2*plaza),false)
+		draw_arc(Vector2.ZERO, radius, 0, TAU, 64, color if h.hp > 0 else Color.DIM_GRAY, 3, true)
 		draw_set_transform(Vector2.ZERO)
 		if h.hp > 0:
 			visible_bases.append(h)
@@ -187,31 +203,43 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 	var center := pos(well.center)
 	if not Rect2(Vector2.ZERO, size).grow(scale_px * 5).has_point(center):
 		return
-	var rim := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for i in 48:
-		var p := pos(well.center + Vector2.from_angle(i * TAU / 48) * Field.WELL_RADIUS)
-		rim.append(p)
-		inner.append(center.lerp(p,0.91))
+	# The ground contour never changes. Save it in map units and move the
+	# whole ring when panning instead of sampling 48 heights every frame.
+	if not well_rims.has(well):
+		var contour := PackedVector2Array()
+		for i in 48:
+			var p := well.center + Vector2.from_angle(i * TAU / 48) * Field.WELL_RADIUS
+			contour.append((pos(p)-center)/scale_px)
+		well_rims[well] = contour
+	var frame := Transform2D(0,Vector2.ONE*scale_px,0,center)
+	var rim := frame * well_rims[well]
+	var inner := frame.scaled_local(Vector2.ONE*0.91) * well_rims[well]
 	var color := well_color(well)
 	var contested := well.owner == Field.Well.CONTESTED
 	var light := sin((game.elapsed + Battle.DT * alpha) * 4.0)
-	draw_colored_polygon(rim,Color(Color("42240e").lerp(color,0.48),0.34))
+	var vacant := well.owner == Field.Well.EMPTY
+	draw_colored_polygon(rim,Color(color,0.12 if vacant else 0.19))
 	rim.append(rim[0])
 	inner.append(inner[0])
-	draw_polyline(rim,Color("392025"),6,true)
-	draw_polyline(rim,color,3.2,true)
-	draw_polyline(inner,Color("ffefbca0"),1.7,true)
-	for i in range(0,48,12):
-		draw_circle(rim[i],7,INK,true,-1,true)
-		_star(rim[i],6,color)
+	draw_polyline(rim,Color("6d432e") if vacant else Color("362134"),4.5,true)
+	draw_polyline(rim,color,2.4,true)
+	draw_polyline(inner,Color("fff3c5a0"),1.25,true)
+	for i in [0,24]:
+		var at := rim[i]
+		var jewel := PackedVector2Array([at+Vector2(7,0),at+Vector2(0,5),at-Vector2(7,0),at-Vector2(0,5)])
+		draw_colored_polygon(jewel,INK)
+		_star(at,4.5,color)
 		if contested:
-			dot(self,rim[i],11+light*4,Color(Color.WHITE,0.3))
-	if well.owner == Field.Well.EMPTY:
-		var at := center + Vector2(0,2*light)
-		draw_circle(at,17,Color("392025e0"),true,-1,true)
-		draw_circle(at,15,WELL_GOLD,false,2,true)
-		_star(at,11,WELL_GOLD)
+			_glow(at,Vector2.ONE*(18+light*5),Color("ffffffbe"))
+	if vacant:
+		# Embed the income in the objective instead of repeating a banner below it.
+		var at := center + Vector2(0,-10+2*light)
+		_glow(at,Vector2.ONE*40,Color("ffe16dbe"))
+		draw_circle(at,17,Color("803b1e"),true,-1,true)
+		draw_circle(at,15,Color("ed9c33"),true,-1,true)
+		draw_circle(at,13,Color("ffe897"),false,2,true)
+		_star(at,10,Color("944021"))
+		_star(at-Vector2(0,1.5),9,Color("fff6d8"))
 
 func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
@@ -221,6 +249,15 @@ func on_base(h: House, point: Vector2) -> bool:
 func _shadow(texture: Texture2D, at: Vector2, width: float, sole: float, facing := 1.0) -> void:
 	units.draw_set_transform_matrix(Transform2D(Vector2(facing, 0), Vector2(0.93, -0.52), at))
 	units.draw_texture_rect(texture, Rect2(-width * 0.5, -width * sole, width, width), false, UnitArt.SHADE)
+
+# Blend the four nearest cell counts to keep ranks legible across cell edges.
+func _density(at: Vector2) -> float:
+	var grid := at.clamp(Vector2.ZERO,Field.SIZE) / Field.CELL + Vector2(0.5,0.5)
+	var index := int(grid.y)*STRIDE + int(grid.x)
+	var delta := grid - grid.floor()
+	var top := lerpf(population[index],population[index+1],delta.x)
+	var bottom := lerpf(population[index+STRIDE],population[index+STRIDE+1],delta.x)
+	return smoothstep(5,23,lerpf(top,bottom,delta.y))
 
 func _paint_armies() -> void:
 	var pixels := size.x / ground.zoom_width
@@ -237,38 +274,33 @@ func _paint_armies() -> void:
 			continue
 		var kind := type_for(h.id)
 		var home := pos(h.home)
-		var crowded := false
+		var front := home.y
 		if h in visible_bases:
 			_shadow(UnitArt.BASES[kind], home, extent, 0.87)
-			# Preserve natural depth for small groups. Only lift the sanctuary
-			# above the front rank when it would be lost in a crowd.
-			var guards := 0
-			for guard in h.army:
-				if h.at_home(guard.pos) and guard.waypoints.is_empty():
-					guards += 1
-					if guards >= 12:
-						crowded = true
-						break
+			front += _density(h.home)*pixels*3.0
 		for u in h.army:
 			if not view.has_point(u.pos):
 				continue
-			var at := foot(u)
+			var place := u.previous.lerp(u.pos,alpha)
+			var at := pos(place)
 			if not viewport.has_point(at):
 				continue
 			# Native vector sorting orders by screen y, then x, then the unit index.
-			var point := Vector3(at.y - height(u), at.x, visible_units.size())
+			# Only scale the cutout. Its feet, path and combat positions stay fixed.
+			var ratio := 1.0 - 0.47 * _density(place)
+			var point := Vector4(at.y - _height(u,kind,pixels*ratio), at.x, visible_units.size(), ratio)
 			var idle := u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin
-			if idle and (crowded or at.y < home.y) and h.at_home(u.pos):
+			if idle and at.y < front and h.at_home(u.pos):
 				rear.append(point)
 			else:
 				depth.append(point)
 			visible_units.append(u)
 			if kind == UnitArt.Type.BIG_SHADOW:
 				units.draw_set_transform(at)
-				var wolf := Rect2(Vector2(-3.55, -0.15) * pixels, Vector2(3.6, 2.0) * pixels)
+				var wolf := Rect2(Vector2(-3.55, -0.15) * pixels*ratio, Vector2(3.6, 2.0) * pixels*ratio)
 				units.draw_texture_rect(UnitArt.WOLF, wolf, false, UnitArt.SHADE)
 			else:
-				_shadow(UnitArt.UNITS[kind], at, pixels * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
+				_shadow(UnitArt.UNITS[kind], at, pixels * ratio * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
 	_paint_spirits(rear,pixels)
 	for h in visible_bases:
 		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
@@ -278,12 +310,12 @@ func _paint_armies() -> void:
 	_paint_spirits(depth,pixels)
 	depth.append_array(rear)
 
-func _paint_spirits(layer: PackedVector3Array, pixels: float) -> void:
+func _paint_spirits(layer: PackedVector4Array, pixels: float) -> void:
 	layer.sort()
 	for point in layer:
 		var u := visible_units[int(point.z)]
 		var kind := type_for(u.team)
-		var w: float = pixels * UNIT_SIZE[kind]
+		var w: float = pixels * point.w * UNIT_SIZE[kind]
 		var lean := _stride(u) * 0.09 if u.pos != u.previous else 0.0
 		units.draw_set_transform(Vector2(point.y, point.x), lean, Vector2(-u.face, 1))
 		units.draw_texture_rect(UnitArt.UNITS[kind], Rect2(-w * 0.5, -w * 0.5, w, w), false, PALETTE[u.team])
@@ -295,7 +327,7 @@ func _paint_details() -> void:
 		var at := pos(h.home)
 		var center := at - Vector2(0, px * 2.65)
 		var ring := px * 3.6
-		details.draw_arc(center, ring, -PI, 0, 64, INK, 5, true)
+		details.draw_arc(center, ring, -PI, 0, 64, Color("432233"), 4.5, true)
 		details.draw_arc(center, ring, -PI, -PI + PI * h.shield / House.MAX_SHIELD, 64, CANDLE, 2.5, true)
 		for j in 12:
 			var p := center + Vector2.from_angle(-PI + (j + 0.5) * PI / 12) * ring
@@ -303,8 +335,8 @@ func _paint_details() -> void:
 			if j < h.shield * 12 / House.MAX_SHIELD:
 				var wick := p - Vector2(0, 7 + sin(game.elapsed * 6 + j))
 				details.draw_line(p, wick, CANDLE, 3)
-				dot(details, wick, 7, Color(1, 0.58, 0.10, 0.23))
-				dot(details, wick, 2.6, Color("fff6b8"))
+				details.draw_texture_rect(glow,Rect2(wick-Vector2(9,12),Vector2(18,24)),false,Color("ff9c2cab"))
+				dot(details, wick, 2.4, Color("fff6b8"))
 	var vitality := PackedFloat64Array()
 	for h in game.houses:
 		vitality.append(h.vitality())
@@ -312,7 +344,8 @@ func _paint_details() -> void:
 		var u := visible_units[int(point.z)]
 		var health := vitality[u.team]
 		if u.hp < health:
-			var bar := Rect2(point.y - 12, point.x - px * 1.18, 24, 3)
+			var width := 24*point.w
+			var bar := Rect2(point.y - width/2, point.x - px * point.w * 1.18, width, 3)
 			details.draw_rect(bar.grow(1), Color("1f1211"))
 			bar.size.x *= u.hp / health
 			details.draw_rect(bar, PALETTE[u.team])
