@@ -50,7 +50,7 @@ With nothing selected, **right click** uses Push. Click a numbered button to cho
 
 - **WASD** pans. **Space** returns to the red base.
 - **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **Shift + 1–3** selects it.
-- **Alt + 1–5** buys one level of the corresponding upgrade, from left to right.
+- **Alt + 1–6** buys one level in Manual or queues the next purchase in auto-buy, from left to right.
 - **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
 - **R** moves selected spirits to the pointer without fighting until they arrive.
 - The **Advance**, **Attack-move** and **Move only** buttons change the order for right clicks. **Shift + right click** moves without fighting for one order.
@@ -72,13 +72,28 @@ Kills count toward your stats but give no gold. Damaging enemy stone earns a pro
 
 Each stat starts at **6 gold per level**. Its price rises by **1 gold every 5 levels**. For example, after buying five health levels, the next health level costs 7 gold. Your first spawn upgrade still costs 6.
 
-Hover to preview the bonus, click to buy one level or hold **Shift** to see how many levels you can afford, up to five. **Shift + click** buys them for the displayed total, including any price increase along the way.
+Each match starts in **Manual**. Hover to preview the bonus, click to buy one level or hold **Shift** to see how many levels you can afford, up to five. **Shift + click** buys them for the displayed total, including any price increase along the way.
 
-Click **Auto** under one or two upgrades to buy them as you earn gold. Two active upgrades take turns. If you have gold saved, Auto buys one level per second. Click **Auto on** to stop buying that upgrade. Manual purchases remain available and each match starts with Auto off.
+Each stat gets full gains for the first 60 levels. One level adds 1.3% health, 0.9% spawn rate, 1% attack rate, 1% damage, 0.08 HP per second of regeneration or one percentage point of critical chance. Spirits regenerate even during combat, up to their maximum health. Critical hits double the upgraded damage against spirits and sanctuaries. Later levels give progressively smaller gains. There is no level cap.
 
-Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels give progressively smaller gains. There is no level cap.
+### Auto-buy
 
-Ten minutes of passive income gives you 600 gold. That buys 54 levels in one stat, 67 if you alternate between two stats, or 83 if you spread them evenly across all five. All upgrades and prices reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
+Choose a build below the upgrades to spend available gold immediately. The build repeats its purchase order, waiting until you can afford the next level. Rivals use the same builds and prices.
+
+| Build | Purchase order |
+| --- | --- |
+| Tank | Health → Regeneration → Crit chance |
+| Swarm | Health → Spawn rate → Crit chance |
+| Brawler | Health → Damage |
+| Burst | Damage → Regeneration → Crit chance |
+| Sustained | Attack rate → Damage → Regeneration |
+| Balanced | All six, from left to right |
+
+**Custom** pauses the battle while you pick any combination in order. Click again to remove a stat. **Apply** starts buying and **Esc** cancels. The game remembers your custom order for the rest of the match.
+
+Click a stat or press **Alt + 1–6** to buy it once before resuming the cycle. Repeat to cancel a pending purchase. Switch builds at any time or choose **Manual** to save gold. Switching clears a pending override and keeps your levels.
+
+Ten minutes of passive income gives you 600 gold. That buys 54 levels in one stat, 67 in Brawler, 75 in a three-stat build or 86 in Balanced. All upgrades and prices reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
 
 ## Development
 

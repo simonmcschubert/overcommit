@@ -15,11 +15,21 @@ const ARMY_LIMIT := 200
 const BASE_PRICE := 6
 const LEVELS_PER_PRICE := 5
 const BATCH := 5
-enum Stat { ATTACK, HEALTH, SPAWN, MOVE, CRIT }
+enum Stat { HEALTH, SPAWN, ATTACK, DAMAGE, REGEN, CRIT }
+enum Build { MANUAL, TANK, SWARM, BRAWLER, BURST, SUSTAINED, BALANCED, CUSTOM }
 enum Style { AGGRESSIVE, DEFENSIVE, EXPANSIONIST, OPPORTUNIST }
 const STYLES := ["Aggressive", "Defensive", "Expansionist", "Opportunist"]
-const STATS := ["Attack rate", "Health", "Spawn rate", "Move speed", "Crit chance"]
-const PER_LEVEL := [0.010, 0.013, 0.009, 0.011, 0.010]
+const STATS := ["Health", "Spawn rate", "Attack rate", "Damage", "Regeneration", "Crit chance"]
+# Regeneration is measured in HP per second. Other bonuses are fractions.
+const PER_LEVEL := [0.013, 0.009, 0.010, 0.010, 0.08, 0.010]
+const PRESETS := {
+	Build.TANK: [Stat.HEALTH, Stat.REGEN, Stat.CRIT],
+	Build.SWARM: [Stat.HEALTH, Stat.SPAWN, Stat.CRIT],
+	Build.BRAWLER: [Stat.HEALTH, Stat.DAMAGE],
+	Build.BURST: [Stat.DAMAGE, Stat.REGEN, Stat.CRIT],
+	Build.SUSTAINED: [Stat.ATTACK, Stat.DAMAGE, Stat.REGEN],
+	Build.BALANCED: [Stat.HEALTH, Stat.SPAWN, Stat.ATTACK, Stat.DAMAGE, Stat.REGEN, Stat.CRIT],
+}
 const FULL_VALUE_LEVELS := 60
 
 var id: int
@@ -33,9 +43,11 @@ var well_guards: Dictionary[Field.Well, Spirit] = {}
 var spawn := 0.0
 var rally: Vector2
 var rally_order := Battle.Order.ATTACK_MOVE
-var levels: Array[int] = [0, 0, 0, 0, 0]
+var levels: Array[int] = [0, 0, 0, 0, 0, 0]
+var build := Build.MANUAL
+var custom: Array[int] = []
 var priorities: Array[int] = []
-var next_auto_buy := 0.0
+var one_off := -1
 var army: Array[Spirit] = []
 var kills := 0
 var attackers := 0
@@ -89,20 +101,32 @@ func shield_status() -> String:
 		return "Recharge in %ds" % ceili(RECHARGE_DELAY - since_hit)
 	return "Full in %ds" % ceili((MAX_SHIELD - shield) / RECHARGE_RATE)
 
-func toggle_auto(stat: int) -> bool:
-	if stat in priorities:
-		priorities.erase(stat)
-	elif priorities.size() < 2:
-		priorities.append(stat)
+func set_build(choice: Build, picks: Array[int] = []) -> void:
+	if choice == build and (choice != Build.CUSTOM or picks == custom):
+		return
+	if choice == Build.CUSTOM:
+		if picks.is_empty():
+			return
+		custom = picks.duplicate()
+		priorities = custom.duplicate()
 	else:
-		return false
-	return true
+		priorities.assign(PRESETS.get(choice, []))
+	build = choice
+	one_off = -1
+	auto_buy()
 
-func auto_buy(now: float) -> void:
-	# Spend savings gradually so a second priority can be added before the bank empties.
-	if not priorities.is_empty() and now >= next_auto_buy and buy(priorities[0]):
-		priorities.append(priorities.pop_front())
-		next_auto_buy = now + 1.0
+func next_stat() -> int:
+	if priorities.is_empty():
+		return -1
+	return one_off if one_off >= 0 else priorities[0]
+
+func auto_buy() -> void:
+	# Wait for the next stat's price, even when a later one is cheaper.
+	while not priorities.is_empty() and buy(next_stat()):
+		if one_off >= 0:
+			one_off = -1
+		else:
+			priorities.append(priorities.pop_front())
 
 func total_levels() -> int:
 	var total := 0

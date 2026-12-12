@@ -1,7 +1,9 @@
 class_name GameUI
 extends Control
 
-enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS }
+enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS, CUSTOM }
+const Build = House.Build
+const Stat = House.Stat
 const BATTLE_CURSOR := preload("res://art/battle_cursor.svg")
 const GOLD := Color("ffd086")
 const LIGHT := Color("fff8eb")
@@ -28,9 +30,9 @@ const SHORTCUTS := [
 	["Right click", "Order selection or Push. Advance breaks contact first."],
 	["Shift + right click", "Move without fighting for this order only"],
 	["Ctrl / Shift + 1–3", "Save a group with Ctrl. Recall it with Shift."],
-	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
-	["Click an upgrade", "Buy one level. Shift + click buys up to five."],
-	["Auto", "Choose up to two upgrades. Click again to stop."],
+	["Click / Alt + 1–6", "Buy one level, or override the next auto purchase"],
+	["Manual", "Save gold. Shift + click buys up to five levels."],
+	["Auto-buy", "Pick a build to spend gold or make a Custom cycle."],
 	["Select your base", "Right click to set a rally point for new spirits"],
 	["Minimap", "Pan with left click. All orders work here too."],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
@@ -57,6 +59,7 @@ var dragging := false
 var origin := Vector2.ZERO
 var serif := SystemFont.new()
 var hovered := ""
+var picks: Array[int] = []
 var result := ""
 var updater := GameUpdater.new()
 
@@ -123,13 +126,13 @@ func _panel(rect: Rect2, fill := DARK, border := Color("947548")) -> void:
 	draw_rect(rect, border, false, 1.4)
 	draw_rect(rect.grow(-4), Color(border, 0.27), false, 1)
 
-func _button(id: String, title: String, rect: Rect2, hot := false) -> void:
+func _button(id: String, title: String, rect: Rect2, hot := false, font_size := 18) -> void:
 	buttons[id] = rect
 	var fill := Color("d7ac61") if hot else DARK
 	if hovered == id:
 		fill = fill.lightened(0.13)
 	_panel(rect, fill, GOLD if hot or hovered == id else Color("896c46"))
-	_text(title, rect.position + Vector2(0, rect.size.y / 2 + 6), 18, Color("221708") if hot else LIGHT, rect.size.x)
+	_text(title, rect.position + Vector2(0, rect.size.y / 2 + 6), font_size, Color("221708") if hot else LIGHT, rect.size.x)
 
 func _draw() -> void:
 	buttons.clear()
@@ -146,8 +149,29 @@ func _draw() -> void:
 			_help()
 		elif mode == Mode.SETTINGS:
 			_settings()
+		elif mode == Mode.CUSTOM:
+			_custom_build()
 		else:
 			_menu()
+
+func _custom_build() -> void:
+	var corner := size / 2 - Vector2(320, 186)
+	_panel(Rect2(corner, Vector2(640, 372)), DARK, GOLD)
+	_text("Custom build", corner + Vector2(0, 60), 36, LIGHT, 640, true)
+	_text("Pick upgrades in order. Click again to remove one.", corner + Vector2(0, 100), 18, MUTED, 640)
+	for i in House.STATS.size():
+		var at := corner + Vector2(32 + 196 * (i % 3), 126 + 60 * (i / 3))
+		var slot := picks.find(i)
+		var prefix := "%d  " % (slot + 1) if slot >= 0 else ""
+		_button("pick" + str(i), prefix + House.STATS[i], Rect2(at, Vector2(184, 50)), slot >= 0)
+	_text("Apply spends available gold and repeats this order.", corner + Vector2(0, 270), 18, GOLD, 640)
+	_button("cancel_build", "Cancel   Esc", Rect2(corner + Vector2(32, 294), Vector2(282, 50)))
+	var apply := Rect2(corner + Vector2(326, 294), Vector2(282, 50))
+	if picks.is_empty():
+		_panel(apply)
+		_text("Pick at least one", apply.position + Vector2(0, 31), 18, MUTED, apply.size.x)
+	else:
+		_button("apply_build", "Apply", apply, true)
 
 func _stepper(at: Vector2, label: String, less: String, more: String) -> void:
 	_button(less, "−", Rect2(at, Vector2(54,46)))
@@ -305,7 +329,7 @@ func _hud() -> void:
 	_button("home","Home   Space",Rect2(right-481,bottom-198,164,42))
 	_button("recall","Retreat   X",Rect2(right-308,bottom-198,150,42))
 	_button("help","Controls",Rect2(right-149,bottom-198,149,42))
-	var amount := House.BATCH if Input.is_key_pressed(KEY_SHIFT) else 1
+	var amount := House.BATCH if h.build == Build.MANUAL and Input.is_key_pressed(KEY_SHIFT) else 1
 	_orders(h, bottom, amount)
 	_upgrades(h, bottom, right, amount)
 	if game.elapsed < expires:
@@ -348,14 +372,26 @@ func _orders(h: House, bottom: float, amount: int) -> void:
 	if hovered.begins_with("buy"):
 		var stat := int(hovered.right(1))
 		var count := maxi(1, h.affordable(stat, amount))
-		var after := h.bonus(stat, count)
-		title = "%s    %.2f%%  →  %.2f%%" % [House.STATS[stat], 100*h.bonus(stat), 100*after]
+		title = "%s   %s  →  %s" % [House.STATS[stat], _bonus(h, stat), _bonus(h, stat, count)]
 		hint = "Shift + click buys up to %d levels" % House.BATCH
-		if count > 1:
+		if h.build != Build.MANUAL:
+			hint = "Click to cancel the one-off" if h.one_off == stat else "Click to buy this next, then resume the build"
+		elif count > 1:
 			hint = "Buy %d levels for %d gold" % [count, h.cost(stat, count)]
-	elif hovered.begins_with("auto"):
-		title = "Auto upgrades   ·   %d of 2 active" % h.priorities.size()
-		hint = "Alternate between two. Click again to stop."
+	elif hovered.begins_with("build"):
+		var choice := int(hovered.right(1))
+		title = "Auto-buy   ·   " + Build.keys()[choice].capitalize()
+		if choice == Build.MANUAL:
+			hint = "Stop auto-buy and keep all purchased levels"
+		elif choice == Build.CUSTOM:
+			hint = "Choose any upgrades and their order"
+		elif choice == Build.BALANCED:
+			hint = "Buy all six in order, from left to right"
+		else:
+			var names := PackedStringArray()
+			for stat in House.PRESETS[choice]:
+				names.append(House.STATS[stat])
+			hint = " → ".join(names)
 	elif hovered == "advance":
 		hint = "Break contact briefly, then fight along the way"
 	elif hovered == "attack_move":
@@ -363,24 +399,37 @@ func _orders(h: House, bottom: float, amount: int) -> void:
 	elif hovered == "move_only":
 		hint = "Ignore combat until arrival"
 	_panel(Rect2(left, bottom-100, width, 100))
-	_text(title, Vector2(left, bottom-57), 20, LIGHT, width)
-	_text(hint, Vector2(left, bottom-24), 17, MUTED, width)
+	_text(title, Vector2(left, bottom-69), 19, LIGHT, width)
+	_text(hint, Vector2(left, bottom-43), 17, MUTED, width)
+	var status := "Auto-buy off   ·   Pick a build to spend your gold"
+	if h.build != Build.MANUAL:
+		var next := h.next_stat()
+		status = "%s   ·   %s %s   ◆ %d" % [Build.keys()[h.build].capitalize(), "One-off" if h.one_off >= 0 else "Next", House.STATS[next], h.price(next)]
+	_text(status, Vector2(left, bottom-15), 16, GOLD, width)
+
+func _bonus(h: House, stat: int, extra := 0) -> String:
+	var value := h.bonus(stat, extra)
+	if stat == Stat.REGEN:
+		return "%.2f HP/s" % value
+	return "%.2f%%" % (100 * value)
 
 func _upgrades(h: House, bottom: float, right: float, amount: int) -> void:
+	var upcoming := h.next_stat()
 	for i in House.STATS.size():
 		var count := h.affordable(i, amount)
-		var box := Rect2(right - 636 + 129 * i, bottom-148,120,100)
+		var box := Rect2(right - 636 + 107 * i, bottom-148,101,100)
 		var id := "buy" + str(i)
 		buttons[id] = box
-		_panel(box, Color("443428") if hovered == id else DARK, GOLD if count else Color("886f56"))
-		_text(House.STATS[i], box.position+Vector2(0,23), 17, LIGHT, 120)
-		_text("Alt + %d" % (i + 1), box.position+Vector2(0,43), 15, MUTED, 120)
-		var bonus := "%.1f%%" % (100*h.bonus(i))
-		_text(bonus if i == House.Stat.CRIT else "+" + bonus, box.position+Vector2(0,66), 20, GOLD, 120)
-		var cost := "Lv %d    ◆ %d" % [h.levels[i], h.cost(i, maxi(1, count))]
-		_text(cost, box.position+Vector2(0,87), 16, GOLD if count else MUTED, 120)
 		var active := i in h.priorities
-		_button("auto" + str(i), "Auto on" if active else "Auto", Rect2(box.position.x, bottom-40,120,40), active)
+		var next := i == upcoming
+		_panel(box, Color("443428") if hovered == id or active else DARK, GOLD if count or next else Color("886f56"))
+		_text("Regen" if i == Stat.REGEN else House.STATS[i], box.position+Vector2(0,23), 16, LIGHT, box.size.x)
+		_text("Alt + %d" % (i + 1), box.position+Vector2(0,43), 15, MUTED, box.size.x)
+		_text(_bonus(h, i), box.position+Vector2(0,66), 16, GOLD, box.size.x)
+		var cost := "Lv %d    ◆ %d" % [h.levels[i], h.cost(i, maxi(1, count))]
+		_text(cost, box.position+Vector2(0,87), 15, GOLD if count or next else MUTED, box.size.x)
+	for i in Build.size():
+		_button("build" + str(i), Build.keys()[i].capitalize(), Rect2(right-636+80*i, bottom-40,76,40), h.build == i, 14)
 
 func _incoming() -> void:
 	var y := 18
