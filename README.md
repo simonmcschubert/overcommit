@@ -39,9 +39,9 @@ Spirits avoid cliffs and deep water. All other ground has equal movement speed. 
 
 ## Upgrades
 
-Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to earn another **0.5 gold per second**. Up to two rings pay at once. A ring turns your color while you hold it and pays nobody while enemies are inside with you. Look for rings on the minimap and check your income next to your gold balance.
+Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to hold it. Your first four rings add **0.5, 0.4, 0.3 and 0.2 gold per second**, bringing your total to **2.4 gold per second**. A contested ring pays nobody. If you lose a ring, the others move up in capture order. Look for rings on the minimap and check your income next to your gold balance.
 
-Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of 20 gold per sanctuary.
+Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of **30 gold per sanctuary**.
 
 Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
 

@@ -3,8 +3,9 @@ extends RefCounted
 
 const MAX_HP := 960.0
 const MAX_SHIELD := 480.0
-const WELL_LIMIT := 2
-const WELL_INCOME := 0.5
+const STONE_GOLD := 30
+const WELL_INCOME := [0.5, 0.4, 0.3, 0.2]
+const WELL_LIMIT := len(WELL_INCOME)
 const SPIRITS_PER_MINUTE := 12
 const PRICE := 6
 const BATCH := 5
@@ -56,7 +57,10 @@ func interval() -> float:
 	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN))
 
 func income() -> float:
-	return 1.0 + WELL_INCOME * well_guards.size()
+	var total := 1.0
+	for i in mini(well_guards.size(), WELL_LIMIT):
+		total += WELL_INCOME[i]
+	return total
 
 func total_levels() -> int:
 	var total := 0
