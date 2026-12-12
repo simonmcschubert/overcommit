@@ -23,6 +23,8 @@ func _run() -> void:
 	_battle_cursor()
 	_updates()
 	_navigation()
+	_formation()
+	_contacts()
 	_economy()
 	_army_limits()
 	_upgrade_prices()
@@ -242,6 +244,61 @@ func _navigation() -> void:
 			check(field.open_point(b.center) != b.center, "Order inside obstacle snaps to shore")
 		check(field.graph.get_point_count() == field.barriers.size() * Field.SIDES, "No leaked path nodes")
 
+class CountingField extends Field:
+	var additions := 0
+
+	func _add_vertex(point: Vector2) -> int:
+		additions += 1
+		return super(point)
+
+func _formation() -> void:
+	var sim := Battle.new(12, 14808)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 14808
+	var field := CountingField.new(12, rng)
+	sim.field = field
+	field.additions = 0
+	var me := sim.houses[0]
+	while me.army.size() < House.ARMY_LIMIT:
+		sim._spawn(me)
+	var goal := sim.houses[1].home
+	for h in sim.houses:
+		if h.home.distance_to(me.home) > goal.distance_to(me.home):
+			goal = h.home
+	sim.order(me.army, goal, Order.MOVE_ONLY)
+	var detours := 0
+	for i in me.army.size():
+		var u := me.army[i]
+		var expected := sim.field.open_point(goal + Vector2.from_angle(i * 2.39996) * (0.70 * sqrt(i)))
+		check(not u.waypoints.is_empty() and u.waypoints[-1] == expected, "Each spirit keeps its own formation slot")
+		if u.waypoints.size() > 1:
+			detours += 1
+		var start := u.pos
+		for point in u.waypoints:
+			check(sim.field.clear(start, point), "Every leg of a shared detour clears the terrain")
+			start = point
+		# Consume the path as in _advance. This must not change another spirit's route.
+		u.waypoints.clear()
+	check(detours > 100 and field.additions < detours, "Most blocked orders skip the two A* endpoint insertions")
+
+func _contacts() -> void:
+	var sim := Battle.new(2, 414)
+	var h := sim.houses[0]
+	var enemy := sim.houses[1].army[0]
+	var u := h.army[0]
+	var edge := h.home.snapped(Vector2.ONE * Field.CELL)
+	u.pos = edge - Vector2(0.2, 0)
+	enemy.pos = edge + Vector2(0.2, 0)
+	h.army.assign([u])
+	sim.houses[1].army.assign([enemy])
+	sim.tick()
+	check(u.hp == 50 and enemy.hp == 50, "Opponents fight across a cell boundary")
+	check(u.pos.distance_to(enemy.pos) > 0.4, "Neighbors across the boundary separate")
+	enemy.pos = sim.houses[1].home
+	var before := u.pos
+	sim.tick()
+	check(u.pos == before, "Departed units leave no stale contact")
+
 func _economy() -> void:
 	var sim := Battle.new(8, 781)
 	var h := sim.houses[0]
@@ -375,7 +432,7 @@ func _upgraded_combat() -> void:
 	check(is_equal_approx(u.pos.distance_to(h.home), Battle.SPEED * Battle.DT), "Movement speed stays fixed")
 	enemy.pos = u.pos + Vector2.RIGHT * 2
 	enemy.hp = 5000
-	sim.nearby[Vector2i(enemy.pos / Battle.BIN)] = [enemy]
+	sim._index(enemy)
 	sim.order([u], h.home, Order.ATTACK_MOVE)
 	var hits := 0
 	var crits := 0
@@ -829,7 +886,7 @@ func _move_only() -> void:
 	var enemy := other.army[0]
 	u.pos = other.home - Vector2.RIGHT * 8
 	enemy.pos = other.home + Vector2.RIGHT
-	sim.nearby[Vector2i(enemy.pos / Battle.BIN)] = [enemy]
+	sim._index(enemy)
 	var target := other.home + Vector2.RIGHT * 3
 	sim.order([u], target)
 	sim.order([u], target, Order.MOVE_ONLY)

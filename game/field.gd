@@ -7,6 +7,23 @@ const MARGIN := Vector2(1, 1)
 const SIDES := 10
 const WELL_RADIUS := 3.5
 const PASS_WIDTH := 8.0
+const CELL := 6.0
+
+class Region:
+	var obstacles: Array[Barrier] = []
+	var wells: Array[Well] = []
+	var homes: Array[int] = []
+
+# Only large orders share detours and only within the same order.
+class Formation:
+	var routes: Dictionary[PackedVector2Array, float] = {}
+
+	func remember(route: PackedVector2Array) -> void:
+		var length := 0.0
+		var middle := route.slice(0, -1)
+		for i in range(1, middle.size()):
+			length += middle[i - 1].distance_to(middle[i])
+		routes[middle] = length
 
 class Well:
 	const EMPTY := -1
@@ -25,11 +42,13 @@ class Barrier:
 	var center: Vector2
 	var radii: Vector2
 	var lake: bool
+	var bounds: Rect2
 
 	func _init(p: Vector2, r: Vector2, water: bool) -> void:
 		center = p
 		radii = r
 		lake = water
+		bounds = Rect2(p - r, 2 * r)
 
 	func crosses(a: Vector2, b: Vector2) -> bool:
 		var start := (a - center) / radii
@@ -42,6 +61,7 @@ var wells: Array[Well] = []
 var barriers: Array[Barrier] = []
 var graph := AStar2D.new()
 var phase: float
+var regions: Dictionary[Vector2i, Region] = {}
 
 func _init(count: int, rng: RandomNumberGenerator, density: int = Density.MEDIUM) -> void:
 	phase = rng.randf_range(0, TAU)
@@ -89,10 +109,29 @@ func _init(count: int, rng: RandomNumberGenerator, density: int = Density.MEDIUM
 				break
 		if i > 0:
 			_add_pass(rng)
+	_index_regions()
 	for obstacle in barriers:
 		for i in SIDES:
 			# The chords between neighboring waypoints clear the ellipse.
 			_add_vertex(obstacle.center + Vector2.from_angle(TAU * i / SIDES) * obstacle.radii * 1.09)
+
+func _index_regions() -> void:
+	# A short line of sight can reach at most one cell beyond its start.
+	for x in ceili(SIZE.x / CELL):
+		for y in ceili(SIZE.y / CELL):
+			var region := Region.new()
+			regions[Vector2i(x, y)] = region
+			var area := Rect2(Vector2(x, y) * CELL, Vector2.ONE * CELL)
+			var nearby := area.grow(CELL)
+			for obstacle in barriers:
+				if nearby.intersects(obstacle.bounds, true):
+					region.obstacles.append(obstacle)
+			for well in wells:
+				if area.grow(WELL_RADIUS).has_point(well.center):
+					region.wells.append(well)
+			for i in homes.size():
+				if nearby.has_point(homes[i]):
+					region.homes.append(i)
 
 func _add_lake(well: Well, bank: Vector2) -> bool:
 	# Offset the water toward the gold so a direct attack takes the other shore.
@@ -153,9 +192,15 @@ func _fits(center: Vector2, radii: Vector2, moving: Well = null) -> bool:
 func altitude(p: Vector2) -> float:
 	return 1.3 * sin(p.x * 0.15 + phase) * cos(p.y * 0.13) + 0.52 * sin(p.y * 0.29 + p.x * 0.18 + phase) + 0.21 * cos(p.x * 0.41 - p.y * 0.28)
 
+func well_at(p: Vector2) -> Well:
+	for well in regions[Vector2i(p / CELL)].wells:
+		if well.contains(p):
+			return well
+	return null
+
 func open_point(p: Vector2) -> Vector2:
 	p = p.clamp(MARGIN, SIZE - MARGIN)
-	for obstacle in barriers:
+	for obstacle in regions[Vector2i(p / CELL)].obstacles:
 		var local := (p - obstacle.center) / obstacle.radii
 		if local.length_squared() < 1.0:
 			var normal := local.normalized() if local != Vector2.ZERO else Vector2.RIGHT
@@ -163,8 +208,14 @@ func open_point(p: Vector2) -> Vector2:
 	return p
 
 func clear(a: Vector2, b: Vector2) -> bool:
+	if a.distance_squared_to(b) <= CELL * CELL:
+		for obstacle in regions[Vector2i(a / CELL)].obstacles:
+			if obstacle.crosses(a, b):
+				return false
+		return true
+	var bounds := Rect2(a, b - a).abs()
 	for obstacle in barriers:
-		if obstacle.crosses(a, b):
+		if bounds.intersects(obstacle.bounds, true) and obstacle.crosses(a, b):
 			return false
 	return true
 
@@ -176,13 +227,34 @@ func _add_vertex(p: Vector2) -> int:
 			graph.connect_points(i, id)
 	return id
 
-func path(a: Vector2, b: Vector2) -> PackedVector2Array:
+# Small groups can afford an independent A* search per spirit.
+func formation_for(group: Array) -> Formation:
+	return Formation.new() if group.size() > 48 else null
+
+func path(a: Vector2, b: Vector2, formation: Formation = null) -> PackedVector2Array:
 	var goal := open_point(b)
 	if clear(a, goal):
 		return PackedVector2Array([goal])
+	if formation:
+		# Never follow a distant group's route across the map. Bound extra travel
+		# by one attack reach, even compared with an unobstructed straight line.
+		var best := a.distance_to(goal) + Battle.REACH
+		var shared := PackedVector2Array()
+		for route in formation.routes:
+			var distance := a.distance_to(route[0]) + formation.routes[route] + route[-1].distance_to(goal)
+			if distance < best and clear(a, route[0]) and clear(route[-1], goal):
+				shared = route
+				best = distance
+		if not shared.is_empty():
+			shared = shared.duplicate()
+			shared.append(goal)
+			return shared
 	var start := _add_vertex(a)
 	var finish := _add_vertex(goal)
 	var points := graph.get_point_path(start, finish)
 	graph.remove_point(finish)
 	graph.remove_point(start)
-	return points.slice(1)
+	var route := points.slice(1)
+	if formation and route.size() > 1:
+		formation.remember(route)
+	return route

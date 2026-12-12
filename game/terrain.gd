@@ -1,5 +1,5 @@
 class_name Terrain
-extends Node3D
+extends SubViewport
 
 var camera := Camera3D.new()
 var field: Field
@@ -23,22 +23,20 @@ func build(map: Field) -> void:
 	for y in range(-padding, int(Field.SIZE.y) + padding + 1):
 		for x in range(-padding, int(Field.SIZE.x) + padding + 1):
 			var p := Vector2(x, y)
-			var shade := 1.0 + 0.035 * sin(x * 0.26) * cos(y * 0.37) + 0.02 * field.altitude(p)
+			var height := field.altitude(p)
+			var shade := 1.0 + 0.035 * sin(x * 0.26) * cos(y * 0.37) + 0.02 * height
 			if not Rect2(Vector2.ZERO, Field.SIZE + Vector2.ONE).has_point(p):
 				shade *= 0.36
 			surface.set_color(Color(shade, shade, shade * 1.05))
 			surface.set_uv(p / 21)
-			surface.add_vertex(Vector3(p.x, field.altitude(p), p.y))
+			surface.add_vertex(Vector3(p.x, height, p.y))
 			if x < Field.SIZE.x + padding and y < Field.SIZE.y + padding:
 				var k := (y + padding) * stride + x + padding
 				for index in [k, k+1, k+stride, k+1, k+stride+1, k+stride]:
 					surface.add_index(index)
 	surface.generate_normals()
-	_mesh(surface)
-
-func _mesh(s: SurfaceTool) -> void:
 	var obj := MeshInstance3D.new()
-	obj.mesh = s.commit()
+	obj.mesh = surface.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://game/moor.gdshader")
 	mat.set_shader_parameter("grain", preload("res://art/meadow.png"))
@@ -46,9 +44,17 @@ func _mesh(s: SurfaceTool) -> void:
 	add_child(obj)
 
 func view(center: Vector2, width: float, screen: Vector2) -> void:
-	zoom_width = clampf(width, 36, minf(82, 88 * TILT * screen.aspect()))
-	var half := Vector2(zoom_width, zoom_width / screen.aspect() / TILT) * 0.5
-	focus = center.clamp(half - Vector2(6, 12), Field.SIZE - half + Vector2(6, 12))
+	var zoom := clampf(width, 36, minf(82, 88 * TILT * screen.aspect()))
+	var half := Vector2(zoom, zoom / screen.aspect() / TILT) * 0.5
+	center = center.clamp(half - Vector2(6, 12), Field.SIZE - half + Vector2(6, 12))
+	# Terrain is static between camera changes. Render at the window's pixel density.
+	var pixels := get_window().size if is_inside_tree() else Vector2i(screen)
+	if focus == center and zoom_width == zoom and size == pixels:
+		return
+	size = pixels
+	focus = center
+	zoom_width = zoom
+	render_target_update_mode = UPDATE_ONCE
 	camera.size = zoom_width
 	camera.position = Vector3(focus.x, 100 * TILT, focus.y + 100 * cos(ANGLE))
 

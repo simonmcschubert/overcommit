@@ -20,7 +20,16 @@ const SPEED := 2.5
 const MAX_SIEGE := 8
 const SIEGE_REACH := 4.7
 const STONE_DAMAGE := 0.30
-const BIN := 6.0
+# Even after moving and separating, a spirit shifts less than 0.8 per tick.
+# A 2-unit cell and its neighbors cover all contacts within 1.2 units.
+const CONTACT := 2.0
+const STRIDE := int(Field.SIZE.x / CONTACT) + 2
+const OFFSETS := [-STRIDE - 1, -STRIDE, -STRIDE + 1, -1, 0, 1, STRIDE - 1, STRIDE, STRIDE + 1]
+
+class Bin:
+	var units: Array[Spirit] = []
+	var teams := 0
+
 const Stat = House.Stat
 const Style = House.Style
 const Build = House.Build
@@ -46,12 +55,17 @@ var remaining: int
 var autopilot: bool
 var ended := false
 var serial := 0
-var nearby := {}
+var bins: Dictionary[Vector2i, Bin] = {}
+var sight: Dictionary[Vector2i, Array] = {}
+var contacts: Array[Array] = []
+var active_contacts: Array[Array] = []
+var occupied: Array[Vector2i] = []
 
 func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL,
 		terrain: int = Field.Density.MEDIUM) -> void:
 	rng.seed = map_seed
 	field = Field.new(count, rng, terrain)
+	_build_index()
 	remaining = count
 	autopilot = demo
 	var styles := []
@@ -82,10 +96,10 @@ func _spawn(h: House) -> void:
 	if h.rally != h.home:
 		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, h.rally_order)
 
-func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
+func _order(u: Spirit, goal: Vector2, mode: Order, formation: Field.Formation = null) -> void:
 	u.attacking_home = false
 	u.destination = field.open_point(goal)
-	u.waypoints = field.path(u.pos, u.destination)
+	u.waypoints = field.path(u.pos, u.destination, formation)
 	u.rejoin = false
 	u.move_only = mode == Order.MOVE_ONLY or mode == Order.RETREAT
 	u.disengage = 1.65 if mode == Order.ADVANCE else 0.0
@@ -93,11 +107,12 @@ func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
 
 func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 	var i := 0
+	var formation := field.formation_for(group)
 	for u: Spirit in group:
 		if u.hp <= 0:
 			continue
 		var distance := (2.9 if mode == Order.RETREAT else 0.0) + 0.70 * sqrt(i)
-		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, mode)
+		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, mode, formation)
 		u.attacking_home = u.team != 0 and target == houses[0].home
 		i += 1
 
@@ -110,19 +125,15 @@ func dispatch_group(kind: Dispatch, guards := {}) -> Array[Spirit]:
 		if kind == Dispatch.ALL_IN:
 			group.append(u)
 			continue
-		var at_ring := false
 		# Include contested rings and rings beyond the income limit.
-		for well in field.wells:
-			if well.contains(u.pos):
-				at_ring = true
-				if kind == Dispatch.SURGE:
-					if guards.has(well):
-						group.append(u)
-					else:
-						guards[well] = u
-				break
-		if not at_ring and h.at_home(u):
+		var well := field.well_at(u.pos)
+		if not well and h.at_home(u):
 			group.append(u)
+		elif well and kind == Dispatch.SURGE:
+			if guards.has(well):
+				group.append(u)
+			else:
+				guards[well] = u
 	if kind == Dispatch.HALF:
 		group.resize(ceili(group.size() / 2.0))
 	return group
@@ -143,12 +154,13 @@ func _update_incoming() -> void:
 	for h in houses:
 		if h.id == 0 or h.hp <= 0:
 			continue
+		var wave: Threat = null
 		for u in h.army:
 			if not u.attacking_home:
 				continue
-			if not incoming.has(h.id):
-				incoming[h.id] = Threat.new()
-			var wave := incoming[h.id]
+			if not wave:
+				wave = Threat.new()
+				incoming[h.id] = wave
 			wave.count += 1
 			# Follow the planned detours. The last point is the formation offset.
 			var distance := 0.0
@@ -171,20 +183,22 @@ func recall_all(h: House) -> void:
 	order(h.army, h.home, Order.RETREAT)
 
 func _update_wells() -> void:
+	var guards: Dictionary[Field.Well, Spirit] = {}
+	for h in houses:
+		if h.hp <= 0:
+			continue
+		for u in h.army:
+			var well := field.well_at(u.pos)
+			if not well or u.hp <= 0:
+				continue
+			if not guards.has(well):
+				guards[well] = u
+			elif guards[well] and guards[well].team != h.id:
+				guards[well] = null
 	for well in field.wells:
 		var previous := well.owner
-		well.owner = Field.Well.EMPTY
-		var guard: Spirit
-		for h in houses:
-			if h.hp <= 0:
-				continue
-			for u in h.army:
-				if u.hp > 0 and well.contains(u.pos):
-					well.owner = Field.Well.CONTESTED if guard else h.id
-					guard = u
-					break
-			if well.owner == Field.Well.CONTESTED:
-				break
+		var guard: Spirit = guards.get(well)
+		well.owner = guard.team if guard else (Field.Well.CONTESTED if guards.has(well) else Field.Well.EMPTY)
 		# Keep held rings in capture order so the oldest ones pay first.
 		if previous >= 0 and previous != well.owner:
 			houses[previous].well_guards.erase(well)
@@ -232,6 +246,46 @@ func _advance(u: Spirit, step: float) -> void:
 		u.move_only = false
 		u.disengage = 0.0
 
+func _build_index() -> void:
+	for i in STRIDE * (int(Field.SIZE.y / CONTACT) + 2):
+		contacts.append([])
+	for cell in field.regions:
+		bins[cell] = Bin.new()
+	for cell in bins:
+		var neighbors: Array[Bin] = []
+		for x in range(cell.x - 1, cell.x + 2):
+			for y in range(cell.y - 1, cell.y + 2):
+				var bin: Bin = bins.get(Vector2i(x, y))
+				if bin:
+					neighbors.append(bin)
+		sight[cell] = neighbors
+
+func _contact_index(p: Vector2) -> int:
+	return (int(p.y / CONTACT) + 1) * STRIDE + int(p.x / CONTACT) + 1
+
+func _index(u: Spirit) -> void:
+	var cell := Vector2i(u.pos / Field.CELL)
+	var bin := bins[cell]
+	if bin.units.is_empty():
+		occupied.append(cell)
+	bin.teams |= 1 << u.team
+	bin.units.append(u)
+
+func _contacts() -> void:
+	for group in active_contacts:
+		group.clear()
+	active_contacts.clear()
+	# Visit bins in the same x/y order as target selection.
+	occupied.sort()
+	for cell in occupied:
+		for u in bins[cell].units:
+			var index := _contact_index(u.pos)
+			for offset: int in OFFSETS:
+				var group := contacts[index + offset]
+				if group.is_empty():
+					active_contacts.append(group)
+				group.append(u)
+
 func _act(u: Spirit, h: House) -> void:
 	u.previous = u.pos
 	if u.cooldown > 0:
@@ -246,28 +300,29 @@ func _act(u: Spirit, h: House) -> void:
 	var closest: Spirit
 	var best := SIGHT * SIGHT
 	var avoid := Vector2.ZERO
-	var cell := Vector2i(u.pos / BIN)
-	for x in range(cell.x - 1, cell.x + 2):
-		for y in range(cell.y - 1, cell.y + 2):
-			var neighbors = nearby.get(Vector2i(x, y))
-			if neighbors == null:
+	var cell := Vector2i(u.pos / Field.CELL)
+	var index := _contact_index(u.pos)
+	for other: Spirit in contacts[index]:
+		var d := u.pos.distance_squared_to(other.pos)
+		if d < 1.44 and other != u and other.hp > 0:
+			avoid += (u.pos - other.pos).normalized() * (1.2 - sqrt(d))
+			if d < best and other.team != u.team and field.clear(u.pos, other.pos):
+				closest = other
+				best = d
+	if not closest:
+		for bin: Bin in sight[cell]:
+			if (bin.teams & ~(1 << h.id)) == 0:
 				continue
-			for other: Spirit in neighbors:
-				if other == u or other.hp <= 0:
-					continue
-				var offset := u.pos - other.pos
-				var d := offset.length_squared()
-				if d < 1.44:
-					avoid += offset.normalized() * (1.2 - sqrt(d))
-				if other.team != u.team and d < best and field.clear(u.pos, other.pos):
+			for other in bin.units:
+				var d := u.pos.distance_squared_to(other.pos)
+				if d < best and other.team != u.team and other.hp > 0 and field.clear(u.pos, other.pos):
 					closest = other
 					best = d
 	var objective: House
 	if not closest:
-		for rival in houses:
-			if rival == h or rival.hp <= 0:
-				continue
-			if u.pos.distance_squared_to(rival.home) < SIEGE_REACH * SIEGE_REACH:
+		for id in field.regions[cell].homes:
+			var rival := houses[id]
+			if rival != h and rival.hp > 0 and u.pos.distance_squared_to(rival.home) < SIEGE_REACH * SIEGE_REACH:
 				objective = rival
 				break
 
@@ -319,7 +374,11 @@ func tick() -> void:
 		return
 	elapsed += DT
 	_update_wells()
-	nearby.clear()
+	for cell in occupied:
+		var bin := bins[cell]
+		bin.units.clear()
+		bin.teams = 0
+	occupied.clear()
 	for h in houses:
 		if h.hp <= 0:
 			continue
@@ -335,10 +394,8 @@ func tick() -> void:
 		for u in h.army:
 			if healing > 0 and u.hp > 0:
 				u.hp = minf(max_hp, u.hp + healing)
-			var key := Vector2i(u.pos / BIN)
-			if not nearby.has(key):
-				nearby[key] = []
-			nearby[key].append(u)
+			_index(u)
+	_contacts()
 	# Rotate initiative so seat zero does not consistently land the first hit.
 	var first := rng.randi_range(0, houses.size() - 1)
 	for i in houses.size():
@@ -378,37 +435,19 @@ func _patrol(h: House) -> void:
 func _bot(h: House) -> void:
 	var style := h.style
 	var pressure := 0
-	var target := -1
-	var best := INF
 	for rival in houses:
-		if rival == h or rival.hp <= 0:
-			continue
-		var guards := 0
-		for u in rival.army:
-			if u.pos.distance_squared_to(h.home) < 13 * 13:
-				pressure += 1
-			if u.pos.distance_squared_to(rival.home) < 10 * 10:
-				guards += 1
-		var exposure := guards * 0.65 + rival.hp * 0.013 + rival.shield * 0.014
-		var score := h.home.distance_to(rival.home) + exposure * (3.0 if style == Style.OPPORTUNIST else 1.0)
-		# Notice competing raids on the open map rather than sending
-		# reinforcements into the same contested siege forever.
-		if elapsed > 180:
-			for crowd in houses:
-				if crowd != h and crowd != rival and crowd.hp > 0:
-					for spirit in crowd.army:
-						if spirit.pos.distance_squared_to(rival.home) < 225:
-							score += 4.0
-		if score < best:
-			best = score
-			target = rival.id
+		if rival != h and rival.hp > 0:
+			for u in rival.army:
+				if u.pos.distance_squared_to(h.home) < 13 * 13:
+					pressure += 1
 
 	if pressure >= 3 and not h.defending:
 		h.defending = true
 		h.raid = -1
+		var formation := field.formation_for(h.army)
 		for u in h.army:
 			if u.pos.distance_squared_to(h.home) > 10 * 10:
-				_order(u, h.home + Vector2.from_angle(u.serial) * 3, Order.RETREAT)
+				_order(u, h.home + Vector2.from_angle(u.serial) * 3, Order.RETREAT, formation)
 	if h.defending:
 		# A lone guard at a nearby well should not keep the army home.
 		if pressure == 0 or (pressure < 3 and h.since_hit >= 5):
@@ -419,13 +458,13 @@ func _bot(h: House) -> void:
 
 	if h.raid != -1 and houses[h.raid].hp <= 0:
 		h.raid = -1
-	var needed := int([9, 13, 13, 11][style])
-	if elapsed > 330:
-		needed = 7
-	if target < 0 or h.army.size() < needed or elapsed < h.next_wave:
+	var needed := 7 if elapsed > 330 else int([9, 13, 13, 11][style])
+	if h.army.size() < needed or elapsed < h.next_wave:
 		return
 	if h.raid < 0 or elapsed >= h.reconsider:
-		h.raid = target
+		h.raid = _raid_target(h)
+		if h.raid < 0:
+			return
 		h.reconsider = elapsed + (12 if style == Style.OPPORTUNIST else 45)
 	var group: Array[Spirit] = []
 	var reserve := int([1, 4, 3, 2][style]) if elapsed < 330 else 1
@@ -442,3 +481,29 @@ func _bot(h: House) -> void:
 	if group.size() >= wave:
 		order(group, houses[h.raid].home, Order.ATTACK_MOVE)
 		h.next_wave = elapsed + 10
+
+# Only score rival armies when a wave needs a new destination.
+func _raid_target(h: House) -> int:
+	var target := -1
+	var best := INF
+	for rival in houses:
+		if rival == h or rival.hp <= 0:
+			continue
+		var guards := 0
+		for u in rival.army:
+			if u.pos.distance_squared_to(rival.home) < 10 * 10:
+				guards += 1
+		var exposure := guards * 0.65 + rival.hp * 0.013 + rival.shield * 0.014
+		var score := h.home.distance_to(rival.home) + exposure * (3.0 if h.style == Style.OPPORTUNIST else 1.0)
+		# Notice competing raids on the open map rather than sending
+		# reinforcements into the same contested siege forever.
+		if elapsed > 180:
+			for crowd in houses:
+				if crowd != h and crowd != rival and crowd.hp > 0:
+					for spirit in crowd.army:
+						if spirit.pos.distance_squared_to(rival.home) < 225:
+							score += 4.0
+		if score < best:
+			best = score
+			target = rival.id
+	return target
