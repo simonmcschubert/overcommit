@@ -33,6 +33,7 @@ func _run() -> void:
 	_dispatch_keys()
 	_auto_upgrades()
 	_danger()
+	_field_atlas()
 	_upgrade_shortcuts()
 	_builds()
 	_upgraded_combat()
@@ -590,6 +591,38 @@ func _danger() -> void:
 	check(me.shield_status() == "Full in 2s", "Recharging estimates time to full")
 	sim._siege(rival, me, 10)
 	check(me.shield_status() == "Recharge in 15s", "A fresh hit resets the delay")
+
+func _field_atlas() -> void:
+	var sim := Battle.new(3, 112)
+	var home := sim.houses[0].home
+	var far := sim.houses[1].army[0]
+	var near := sim.houses[2].army[0]
+	far.pos = home + Vector2(10, 0)
+	near.pos = home + Vector2(0, 15)
+	far.attacking_home = true
+	near.attacking_home = true
+	far.waypoints = PackedVector2Array([home + Vector2(10, 12), home])
+	sim._update_incoming()
+	check(sim.incoming[1].approach == far.waypoints[0], "The arrow follows the lead spirit's detour")
+	check(FieldAtlas.next_raid(sim) == 2, "Time the first arrival even when another raid is closer")
+	near.pos = home
+	sim._update_incoming()
+	check(FieldAtlas.next_raid(sim) == 1, "An ongoing siege leaves the timer for the next arrival")
+	sim.recall_all(sim.houses[1])
+	sim._update_incoming()
+	check(FieldAtlas.next_raid(sim) == -1, "Hide the timer when no more raids are on the way")
+
+	var ui := GameUI.new()
+	var atlas := ui.atlas
+	atlas.area = Rect2(26, 748, 258, 186)
+	var front := atlas.area.position + Vector2(114, 100)
+	atlas.markers.assign([Rect2(front - Vector2(32, 6), Vector2(20, 20)),
+		Rect2(front + Vector2(-22, 21), Vector2(16, 16)), Rect2(front - Vector2(6, 6), Vector2(12, 12))])
+	var box := atlas._timer_box(front)
+	check(atlas.area.encloses(box) and box.get_center().distance_to(front) < 40, "Keep the countdown near the arrow")
+	for marker in atlas.markers:
+		check(not box.intersects(marker), "The timer leaves home, the ring and the arrow visible")
+	ui.free()
 
 func _upgrade_shortcuts() -> void:
 	check(House.STATS == ["Health", "Spawn rate", "Attack rate", "Damage", "Regeneration", "Crit chance"], "Six upgrades in shortcut order")

@@ -35,6 +35,7 @@ class Threat:
 	var count := 0
 	var eta := INF
 	var front: Vector2
+	var approach: Vector2
 
 var incoming: Dictionary[int, Threat] = {}
 var rng := RandomNumberGenerator.new()
@@ -161,6 +162,7 @@ func _update_incoming() -> void:
 			if eta < wave.eta:
 				wave.eta = eta
 				wave.front = u.pos
+				wave.approach = u.waypoints[0] if not u.rejoin and u.waypoints.size() > 1 else houses[0].home
 
 func recall_all(h: House) -> void:
 	# Leave future reinforcements at home as well.

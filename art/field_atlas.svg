@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="128" viewBox="0 0 128 32">
+  <!-- Four equal cells, in the order of FieldAtlas.Symbol. -->
+  <defs>
+    <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#10303b"/>
+      <stop offset="1" stop-color="#327b87"/>
+    </linearGradient>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M2 14 5 8 9 7 11 4 18 2 24 6 26 10 29 11 30 18 27 21 25 26 20 27 17 30 11 28 9 25 5 24 2 19Z"
+          stroke="#749993" stroke-width="1.25" fill="url(#water)"/>
+    <path d="M6 17 10 10 15 8 21 9 25 15 22 22 16 24 11 20Z" fill="#133b49" stroke="#347987"/>
+    <path d="M6 16h5m8-3h4m-10 7h3" stroke="#77b8bd" stroke-width="1.4"/>
+    <g transform="translate(32 0)">
+      <path d="M1 25 8 10 11 15 16 2 20 12 23 7 31 25 23 28 14 30Z" fill="#202820" stroke="#101a1c" stroke-width="1.6"/>
+      <path d="M1 25 8 10 7 19 5 23 8 22ZM7 26 16 2 15 14 12 22 14 24ZM18 26 23 7 23 16 21 23 25 22Z" fill="#c6ad7c"/>
+      <path d="m16 3 4 10m-3 0 1 4m5-9 5 12m-4-4 1 4M8 11l2 5M6 27l9 3 10-3" fill="none" stroke="#84765b" stroke-width="1.2"/>
+    </g>
+    <g transform="translate(80 16)">
+      <path d="M0-14 12-10V1L9 8 0 14-9 8-12 1V-10Z" fill="#ed3d31" stroke="#311419" stroke-width="3.5"/>
+      <path d="M0-14 12-10V1L9 8 0 14-9 8-12 1V-10Z" fill="none" stroke="#fff4cc" stroke-width="1.9"/>
+      <path d="M-9-8 0-11 9-8 9-5 0-8-9-5Z" fill="#ff7661"/>
+      <path d="M-7 4Q-4 1-4-2A4 4 0 0 1 4-2Q4 1 7 4Z" fill="#fff9dc"/>
+      <path d="M0-6v-1M0 6v.4" stroke="#fff9dc" stroke-width="3"/>
+    </g>
+    <g transform="translate(112 16)">
+      <circle r="14" fill="#482323" stroke="#0b1318" stroke-width="3"/>
+      <circle r="12" fill="none" stroke="#ffcb74" stroke-width="2.4"/>
+      <path d="M-7 7 7-7M7 7-7-7" stroke="#fff4d8" stroke-width="2.8"/>
+      <path d="M-7 2-2 7M7 2 2 7" stroke="#ffb557" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

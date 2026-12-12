@@ -67,7 +67,13 @@ With nothing selected, **right click** uses Push. Click a numbered button to cho
 - On the minimap, left click or drag to pan. Use **E**, **R**, **C** or right click to give orders. All teams can see the whole battlefield.
 - **Esc** pauses. **F11** toggles fullscreen.
 
-Incoming warnings show how many spirits each rival has sent toward home. A white circle on the minimap marks the lead spirit. The estimated time to reach your sanctuary accounts for movement speed and planned detours. Fighting can delay arrival.
+### Read the minimap
+
+The red bell marks home, the flag marks your rally point and the white corners show your view. Rival sanctuaries are diamonds. One dot below a diamond means 1–8 defenders, two mean 9–16 and three mean 17 or more. Hover for the exact count in the orders panel.
+
+Gold rings are free to claim. A colored ring belongs to that army, a check marks yours and crossed swords mean the ring is contested. Hover over a ring to see its income.
+
+Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list each rival's force and estimated arrival time, including movement speed and planned detours. Fighting can delay arrival.
 
 Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The arc of candles shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
 
@@ -117,4 +123,4 @@ The balance run plays five sets of seeded 8, 10 and 12 player bot matches, repor
 
 On each push to `main`, GitHub Actions stamps the workflow run number into the game, builds the archive and runs the tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) with the same build number in the asset label. The Linux updater checks the archive against GitHub’s size and SHA-256 digest, extracts just the executable with `tar` and replaces it in place. The game folder must be writable and support hard links. The previous executable is restored if the new build fails to start.
 
-Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, and `game/interface.gd` owns the menus, minimap and settings.
+Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, and `game/interface.gd` owns the menus, HUD and settings.

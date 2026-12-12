@@ -117,7 +117,7 @@ static func well_color(well: Field.Well) -> Color:
 		return Color.WHITE
 	return PALETTE[well.owner] if well.owner >= 0 else WELL_GOLD
 
-func _well_label(well: Field.Well) -> String:
+func well_label(well: Field.Well) -> String:
 	if well.owner == Field.Well.CONTESTED:
 		return "Contested"
 	var slot := game.houses[0].well_guards.size()
@@ -143,7 +143,7 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 		draw_circle(rim[i], 5, Color("42240e"))
 		draw_circle(rim[i], 3, WELL_GOLD)
 	var font := ThemeDB.fallback_font
-	var label := _well_label(well)
+	var label := well_label(well)
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
 	var at := rim[12] - Vector2(width / 2, 1)
 	draw_rect(Rect2(at, Vector2(width, 25)), Color("24140ce6"))

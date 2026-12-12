@@ -34,7 +34,7 @@ const SHORTCUTS := [
 	["Manual", "Save gold. Shift + click buys up to five levels."],
 	["Auto-buy", "Pick a build to spend gold or make a Custom cycle."],
 	["Select your base", "Right click to set a rally point for new spirits"],
-	["Minimap", "Pan with left click. All orders work here too."],
+	["Minimap", "Left drag to pan. Hover for details. Orders work here."],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
 var mode := Mode.TITLE
@@ -58,6 +58,7 @@ var buttons := {}
 var notice := ""
 var expires := 0.0
 var minimap := Rect2()
+var atlas := FieldAtlas.new(self)
 var dragging := false
 var origin := Vector2.ZERO
 var serif := SystemFont.new()
@@ -322,7 +323,8 @@ func _hud() -> void:
 	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(640,59),20)
 	_text(_clock(),Vector2(830,59),21,GOLD)
 	_button("pause","Pause   Esc",Rect2(size.x-156,18,136,54))
-	_map()
+	minimap = Rect2(26, size.y - 212, 258, 186)
+	atlas.draw(board, minimap)
 	_incoming()
 	var shield := h.shield_status()
 	var extra := 24 if shield else 0
@@ -404,6 +406,8 @@ func _orders(h: House, bottom: float, amount: int) -> void:
 		hint = "Fight nearby enemies, then continue"
 	elif hovered == "move_only":
 		hint = "Ignore combat until arrival"
+	elif atlas.hint != "":
+		hint = atlas.hint
 	_panel(Rect2(left, bottom-100, width, 100))
 	_text(title, Vector2(left, bottom-69), 19, LIGHT, width)
 	_text(hint, Vector2(left, bottom-43), 17, MUTED, width)
@@ -447,36 +451,4 @@ func _incoming() -> void:
 		draw_circle(at + Vector2(19,23), 6, color)
 		var status := "at home" if wave.eta <= 0 else "incoming in ~%ds" % ceili(wave.eta)
 		_text("Rival %d   ·   %d %s" % [team + 1, wave.count, status], at + Vector2(33,29), 17)
-		var front := minimap.position + wave.front * minimap.size / Field.SIZE
-		draw_circle(front, 7, Color.WHITE, false, 1.5, true)
 		y += 52
-
-func _map() -> void:
-	minimap = Rect2(26,size.y-212,258,186)
-	_panel(minimap.grow(6))
-	var ratio := minimap.size / Field.SIZE
-	for b in game.field.barriers:
-		draw_set_transform(minimap.position + b.center * ratio,0,b.radii * ratio)
-		draw_circle(Vector2.ZERO,1,Color("336473") if b.lake else Color("786454"))
-	draw_set_transform(Vector2.ZERO)
-	for well in game.field.wells:
-		var center := minimap.position + well.center * ratio
-		draw_circle(center, 7, Color("161111"))
-		draw_circle(center, 5.5, Battlefield.well_color(well), false, 2, true)
-		if well.owner == Field.Well.CONTESTED:
-			draw_line(center + Vector2(-4, 4), center + Vector2(4, -4), Color.WHITE, 2, true)
-	for h in game.houses:
-		if h.hp <= 0:
-			continue
-		var point := minimap.position + h.home * ratio
-		var color: Color = Battlefield.PALETTE[h.id]
-		for u in h.army:
-			draw_circle(minimap.position + u.pos * ratio, 1.65, color)
-		draw_set_transform(point, PI*0.25)
-		draw_rect(Rect2(-5,-5,10,10), color)
-		draw_rect(Rect2(-5,-5,10,10), Color.WHITE if h.id == 0 else MUTED, false, 1.2)
-		draw_set_transform(Vector2.ZERO)
-	var view := board.ground
-	var half := Vector2(view.zoom_width, view.zoom_width / size.aspect() / Terrain.TILT) * ratio / 2
-	var frame := Rect2(minimap.position + view.focus * ratio - half, 2 * half)
-	draw_rect(frame.intersection(minimap),Color.WHITE,false,1.5)
