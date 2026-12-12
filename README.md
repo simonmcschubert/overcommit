@@ -29,9 +29,10 @@ Every army starts with five identical spirits. Before upgrades, you gain 12 spir
 - **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
 - **R** moves selected spirits to the pointer without fighting until they arrive.
 - The **Advance**, **Attack-move** and **Move only** buttons change the order for right clicks. **Shift + right click** moves without fighting for one order.
-- **X** recalls every spirit to defend home and resets the rally point.
-- Select the red hand and right click to set a rally point for future spirits. New spirits fight on the way unless the rally was set with Move only. By default they defend home.
-- On the minimap, left click or drag to pan. Use **E**, **R** or right click to give orders. All teams can see the whole battlefield.
+- **C** sets a rally point at the pointer without needing a selection. New spirits attack-move there, even if **Move only** is selected. Spirits already on the field keep their orders.
+- You can also select the red hand and right click to set a rally point. Use **Move only** or **Shift + right click** to have new spirits skip fights on the way.
+- **X** recalls every spirit and resets the rally point. By default, new spirits defend home.
+- On the minimap, left click or drag to pan. Use **E**, **R**, **C** or right click to give orders. All teams can see the whole battlefield.
 - **Esc** pauses. **F11** toggles fullscreen.
 
 Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The candle ring shows the shield, which starts recharging after 15 seconds without damage. Lost stone stays lost.
