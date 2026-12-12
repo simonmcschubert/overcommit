@@ -67,6 +67,8 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 			_spawn(house)
 
 func _spawn(h: House) -> void:
+	if h.army.size() >= House.ARMY_LIMIT:
+		return
 	serial += 1
 	var angle := serial * 2.39996
 	var at := h.home + Vector2.from_angle(angle) * 3.4

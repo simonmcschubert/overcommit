@@ -20,6 +20,7 @@ func _run() -> void:
 	_updates()
 	_navigation()
 	_economy()
+	_army_limits()
 	_wells()
 	_patrol()
 	_personalities()
@@ -170,6 +171,32 @@ func _economy() -> void:
 		sim._economy(fast)
 	check(fast.army.size() > normal.army.size(), "Spawn upgrades add reinforcements")
 	check(is_equal_approx(normal.gold, 50) and is_equal_approx(fast.gold, 50), "Production does not change income")
+
+func _army_limits() -> void:
+	var sim := Battle.new(2, 781, false, Battle.Difficulty.VERY_HARD)
+	sim.houses[1].levels[Stat.SPAWN] = 20
+	for h in sim.houses:
+		var full_step := Battle.DT / h.interval()
+		var rates := {150: 1.0, 151: 0.98, 175: 0.5, 199: 0.02}
+		for size: int in rates:
+			for i in range(h.army.size(), size):
+				sim._spawn(h)
+			h.spawn = 0.0
+			sim._economy(h)
+			check(is_equal_approx(h.spawn, full_step * rates[size]), "Spawn rate at %d spirits" % size)
+		h.spawn = 0.9999
+		sim._economy(h)
+		check(h.army.size() == 200, "The last spirit can spawn")
+		sim._spawn(h)
+		check(h.army.size() == 200, "No spirit can spawn above the limit")
+		var progress := h.spawn
+		var gold := h.gold
+		for i in 100:
+			sim._economy(h)
+		check(h.army.size() == 200 and h.spawn == progress and h.gold > gold, "A full army pauses spawning but keeps earning gold")
+		h.army.pop_back()
+		sim._economy(h)
+		check(is_equal_approx(h.spawn - progress, full_step * 0.02), "Spawning resumes after a loss")
 
 func _builds() -> void:
 	var sim := Battle.new(8, 765)

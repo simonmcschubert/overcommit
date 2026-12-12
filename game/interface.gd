@@ -217,9 +217,10 @@ func _help() -> void:
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
 	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46,147 + 26 * i)
+		var p := corner + Vector2(46,141 + 25 * i)
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
+	_text("Spawning slows above %d spirits and stops at %d per army." % [House.ARMY_SOFT_CAP, House.ARMY_LIMIT],corner + Vector2(46,623),18,GOLD)
 	_text("Incoming times estimate the first arrival. Fighting can delay it.",corner + Vector2(46,648),18,MUTED)
 	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,673),18,MUTED)
 	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,698),18,MUTED)
@@ -236,7 +237,13 @@ func _hud() -> void:
 	_panel(Rect2(20,18,908,66))
 	_text("◆  %d gold" % h.whole_gold(),Vector2(42,59),22,GOLD)
 	_text("+%.1f/s" % h.income(),Vector2(203,59),20,GOLD)
-	_text("%d spirits" % h.army.size(),Vector2(291,59),20)
+	var speed := h.spawn_multiplier()
+	if speed < 1.0:
+		_text("%d / %d spirits" % [h.army.size(), House.ARMY_LIMIT],Vector2(291,48),20)
+		var status := "Spawning paused" if speed == 0.0 else "Spawn speed %d%%" % roundi(100 * speed)
+		_text(status,Vector2(291,69),16,GOLD)
+	else:
+		_text("%d spirits" % h.army.size(),Vector2(291,59),20)
 	_text("%d standing" % game.remaining,Vector2(473,59),20)
 	var total := h.total_levels()
 	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(640,59),20)
