@@ -94,6 +94,9 @@ func _key(event: InputEventKey) -> void:
 	elif key == KEY_ENTER and ui.mode != Mode.PLAY and ui.mode != Mode.HELP:
 		_action("primary")
 	elif ui.mode == Mode.PLAY:
+		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_5:
+			_action("buy" + str(key - KEY_1))
+			return
 		match key:
 			KEY_SPACE: _action("home")
 			KEY_Q: _action("all")

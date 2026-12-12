@@ -19,6 +19,7 @@ Open **Overcommit** in the desktop launcher. The installer copies the executable
 
 - **WASD** pans. The wheel zooms near the pointer. **Space** returns to the red hand.
 - **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **1–3** selects it.
+- **Alt + 1–5** buys one level of the corresponding upgrade, from left to right.
 - **Right click** moves the selection. Spirits stop to fight nearby enemies before continuing. Another order breaks contact. **R** recalls every living spirit and resets the rally point.
 - Select the red hand and right click to set a rally point for future spirits. By default they defend home.
 - On the minimap, left click or drag to pan and right click to give orders. All teams can see the whole battlefield.
