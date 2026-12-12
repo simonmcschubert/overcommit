@@ -12,6 +12,8 @@ const SOLE := [0.48, 0.45, 0.35, 0.25, 0.48]
 const BASE_SIZE := 6.1
 const RIDGE := preload("res://art/ridge.png")
 const POOL := preload("res://art/pool.png")
+const OUTCROP := preload("res://art/outcrop.svg")
+const INK := Color("111d2df5")
 const CANDLE := Color("ffe596")
 const SHADE := Color(0.13, 0.09, 0.35, 0.2)
 const WELL_GOLD := Color("ffdb78")
@@ -21,8 +23,10 @@ var ground: Terrain
 var alpha := 0.0
 var units := Node2D.new()
 var details := Node2D.new()
+var outcrops := PackedVector4Array()
 var visible_units: Array[Spirit] = []
 var depth := PackedVector3Array()
+var rear := PackedVector3Array()
 var visible_bases: Array[House] = []
 var flashes := []
 var order_at := Vector2.ZERO
@@ -54,6 +58,7 @@ func start(sim: Battle) -> void:
 	ground = Terrain.new()
 	add_child(ground)
 	ground.build(sim.field)
+	_scatter(sim.field)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
 	units.material = dye
@@ -63,6 +68,31 @@ func start(sim: Battle) -> void:
 	details.draw.connect(_paint_details)
 	game.struck.connect(func(a, b, team, crit): flashes.append([a, b, team, crit, game.elapsed]))
 	ground.view(game.houses[0].home.lerp(Field.SIZE / 2, 0.16), 58, size)
+
+# Cosmetic clusters have their own seed and no effect on paths or match randomness.
+func _scatter(field: Field) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(field.phase * 1000000)
+	for i in 115:
+		var p := Vector2(rng.randf_range(1,Field.SIZE.x-1),rng.randf_range(1,Field.SIZE.y-1))
+		if field.open_point(p) != p or field.well_at(p):
+			continue
+		if field.homes.any(func(home: Vector2): return p.distance_squared_to(home)<36):
+			continue
+		var kind := rng.randi_range(0,2)
+		outcrops.append(Vector4(p.x,p.y,kind,rng.randf_range(0.82,1.52)))
+		if i % 3 == 0:
+			outcrops.append(Vector4(p.x-0.8,p.y+0.12,2,0.72))
+
+func _landmarks(px: float, screen: Rect2) -> void:
+	var half := screen.size / Vector2(2*px,2*px*Terrain.TILT)
+	var bounds := Rect2(ground.focus-half,2*half).grow(4)
+	for v in outcrops:
+		var place := Vector2(v.x,v.y)
+		if bounds.has_point(place):
+			var w := px*v.w
+			var rect := Rect2(pos(place)-Vector2(0.5,0.7)*w,Vector2.ONE*w)
+			draw_texture_rect_region(OUTCROP,rect,Rect2(v.z*256,0,256,256))
 
 func pos(p: Vector2) -> Vector2:
 	return ground.project(p, size)
@@ -96,7 +126,8 @@ func refresh(fraction: float) -> void:
 func _draw() -> void:
 	var scale_px := size.x / ground.zoom_width
 	var screen := Rect2(Vector2.ZERO, size)
-	draw_texture_rect(ground.get_texture(), screen, false)
+	draw_texture_rect_region(ground.get_texture(), screen, ground.region(size))
+	_landmarks(scale_px,screen)
 	for b in game.field.barriers:
 		var radius := b.radii * Vector2(1.0,Terrain.TILT) * scale_px
 		var frame := Rect2(pos(b.center) - radius, 2 * radius)
@@ -104,6 +135,11 @@ func _draw() -> void:
 			continue
 		if b.lake:
 			draw_texture_rect(POOL, frame.grow(scale_px * 0.7), false)
+			for i in 9:
+				var p := Vector2.from_angle(2.4*i) * radius * (0.25 + 0.055*i)
+				var glint := sin((game.elapsed + alpha*Battle.DT)*2.7 + i*11.4)
+				if glint > 0.08:
+					_star(frame.get_center()+p,glint*6,Color(Color.WHITE,glint))
 		else:
 			frame.position.y -= 2.1 * scale_px
 			frame.size.y += 2.1 * scale_px
@@ -142,27 +178,61 @@ func well_label(well: Field.Well) -> String:
 		return "At limit"
 	return "◆ +%.1f/s" % House.WELL_INCOME[slot]
 
+func _star(at: Vector2, width: float, color: Color) -> void:
+	draw_colored_polygon([at+Vector2.UP*width,at+Vector2(0.22,-0.22)*width,at+Vector2.RIGHT*width,
+		at+Vector2(0.22,0.22)*width,at+Vector2.DOWN*width,at+Vector2(-0.22,0.22)*width,
+		at+Vector2.LEFT*width,at+Vector2(-0.22,-0.22)*width],color)
+
 func _draw_well(well: Field.Well, scale_px: float) -> void:
 	var center := pos(well.center)
 	if not Rect2(Vector2.ZERO, size).grow(scale_px * 5).has_point(center):
 		return
 	var rim := PackedVector2Array()
+	var inner := PackedVector2Array()
 	for i in 48:
-		rim.append(pos(well.center + Vector2.from_angle(i * TAU / 48) * Field.WELL_RADIUS))
+		var p := pos(well.center + Vector2.from_angle(i * TAU / 48) * Field.WELL_RADIUS)
+		rim.append(p)
+		inner.append(center.lerp(p,0.91))
 	var color := well_color(well)
-	draw_colored_polygon(rim, Color(color, 0.15))
+	var contested := well.owner == Field.Well.CONTESTED
+	var light := sin((game.elapsed + Battle.DT * alpha) * 4.0)
+	draw_colored_polygon(rim,Color(Color("42240e").lerp(color,0.48),0.34))
 	rim.append(rim[0])
-	draw_polyline(rim, Color("42240e"), 5, true)
-	draw_polyline(rim, color, 2.5, true)
-	for i in range(0, 48, 12):
-		draw_circle(rim[i], 5, Color("42240e"))
-		draw_circle(rim[i], 3, WELL_GOLD)
-	var font := ThemeDB.fallback_font
+	inner.append(inner[0])
+	draw_polyline(rim,Color("392025"),6,true)
+	draw_polyline(rim,color,3.2,true)
+	draw_polyline(inner,Color("ffefbca0"),1.7,true)
+	for i in range(0,48,12):
+		draw_circle(rim[i],7,INK,true,-1,true)
+		_star(rim[i],6,color)
+		if contested:
+			dot(self,rim[i],11+light*4,Color(Color.WHITE,0.3))
+	if well.owner == Field.Well.EMPTY:
+		var at := center + Vector2(0,2*light)
+		draw_circle(at,17,Color("392025e0"),true,-1,true)
+		draw_circle(at,15,WELL_GOLD,false,2,true)
+		_star(at,11,WELL_GOLD)
 	var label := well_label(well)
-	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
-	var at := rim[12] - Vector2(width / 2, 1)
-	draw_rect(Rect2(at, Vector2(width, 25)), Color("24140ce6"))
-	draw_string(font, at + Vector2(0, 18), label, HORIZONTAL_ALIGNMENT_CENTER, width, 16, WELL_GOLD)
+	if well.owner >= 0:
+		label = ("Yours   " if well.owner == 0 else "Rival %d   " % (well.owner+1)) + label
+	var anchor := rim[36]-Vector2(0,16) if contested else rim[12]+Vector2(0,16)
+	_banner(self,anchor,label,color)
+
+func _banner(canvas: CanvasItem, at: Vector2, label: String, color: Color, h: House = null) -> void:
+	var font := ThemeDB.fallback_font
+	var half := ceilf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x/2)+16
+	if h:
+		half = maxf(half,59)
+	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
+		at+Vector2(half,0),at+Vector2(half-12,14),at+Vector2(12-half,14),at+Vector2(-half,0)])
+	canvas.draw_colored_polygon(shape.slice(0,6),INK)
+	canvas.draw_polyline(shape,Color("997643"),1.5,true)
+	canvas.draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,Color("fff3d4"))
+	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h else 3)
+	canvas.draw_rect(bar.grow(1),INK)
+	if h:
+		bar.size.x *= h.hp/House.MAX_HP
+	canvas.draw_rect(bar,color)
 
 func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
@@ -178,6 +248,7 @@ func _paint_armies() -> void:
 	var extent := pixels * BASE_SIZE
 	visible_units.clear()
 	depth.clear()
+	rear.clear()
 	var half := Vector2(size.x, size.y / Terrain.TILT) / (2 * pixels)
 	# Include the projected shadows, terrain relief and interpolation at the edges.
 	var view := Rect2(ground.focus - half, 2 * half).grow(10)
@@ -188,6 +259,7 @@ func _paint_armies() -> void:
 		var kind := type_for(h.id)
 		if h in visible_bases:
 			_shadow(UnitArt.BASES[kind], pos(h.home), extent, 0.87)
+		var home := pos(h.home)
 		for u in h.army:
 			if not view.has_point(u.pos):
 				continue
@@ -195,7 +267,13 @@ func _paint_armies() -> void:
 			if not viewport.has_point(at):
 				continue
 			# Native vector sorting orders by screen y, then x, then the unit index.
-			depth.append(Vector3(at.y - height(u), at.x, visible_units.size()))
+			var point := Vector3(at.y - height(u), at.x, visible_units.size())
+			# Idle defenders behind their own sanctuary should not bury it.
+			# Always draw marching or fighting spirits in front.
+			if at.y < home.y and u.waypoints.is_empty() and u.cooldown<=0 and not u.rejoin and h.at_home(u.pos):
+				rear.append(point)
+			else:
+				depth.append(point)
 			visible_units.append(u)
 			if kind == UnitArt.Type.BIG_SHADOW:
 				units.draw_set_transform(at)
@@ -203,12 +281,16 @@ func _paint_armies() -> void:
 				units.draw_texture_rect(UnitArt.WOLF, wolf, false, UnitArt.SHADE)
 			else:
 				_shadow(UnitArt.UNITS[kind], at, pixels * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
-	units.draw_set_transform(Vector2.ZERO)
+	_paint_spirits(rear,pixels)
 	for h in visible_bases:
 		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
 		units.draw_texture_rect(UnitArt.BASES[type_for(h.id)], rect, false, PALETTE[h.id])
-	depth.sort()
-	for point in depth:
+	_paint_spirits(depth,pixels)
+	depth.append_array(rear)
+
+func _paint_spirits(layer: PackedVector3Array, pixels: float) -> void:
+	layer.sort()
+	for point in layer:
 		var u := visible_units[int(point.z)]
 		var kind := type_for(u.team)
 		var w: float = pixels * UNIT_SIZE[kind]
@@ -233,19 +315,17 @@ func _paint_details() -> void:
 				details.draw_line(p, wick, CANDLE, 3)
 				dot(details, wick, 7, Color(1, 0.58, 0.10, 0.23))
 				dot(details, wick, 2.6, Color("fff6b8"))
-		var rect := Rect2(at.x - 47, at.y + px * 2.7, 94, 8)
-		details.draw_rect(rect.grow(2), Color("241816"))
-		rect.size.x *= h.hp / House.MAX_HP
-		details.draw_rect(rect, PALETTE[h.id])
-		var title := "HOME" if h.id == 0 else "%d · %s" % [h.id + 1, House.STYLES[h.style]]
-		var font := ThemeDB.fallback_font
-		var label := Vector2(at.x - 100, rect.position.y + 25)
-		_label(font, label, title, Color.WHITE)
+		var label := at + Vector2(0,px*2.6+16)
+		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
+		_banner(details,label,title,PALETTE[h.id],h)
 		if h.shield < House.MAX_SHIELD:
-			_label(font, label + Vector2(0, 19), h.shield_status(), CANDLE)
+			_label(ThemeDB.fallback_font,label+Vector2(-100,35),h.shield_status(),CANDLE)
+	var vitality := PackedFloat64Array()
+	for h in game.houses:
+		vitality.append(h.vitality())
 	for point in depth:
 		var u := visible_units[int(point.z)]
-		var health := game.houses[u.team].vitality()
+		var health := vitality[u.team]
 		if u.hp < health:
 			var bar := Rect2(point.y - 12, point.x - px * 1.18, 24, 3)
 			details.draw_rect(bar.grow(1), Color("1f1211"))
@@ -266,8 +346,19 @@ func _paint_details() -> void:
 		var p := pos(me.rally)
 		details.draw_line(p, p + Vector2.UP * 38, Color.WHITE, 2.0)
 		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], PALETTE[0])
-	if game.elapsed - order_time < 0.7:
-		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, CANDLE, 2.5, true)
+	var age := game.elapsed + alpha * Battle.DT - order_time
+	if age < 0.65:
+		var center := pos(order_at)
+		var fade := minf(1.0,(0.65-age)*3)
+		var radius := 14 + 23 * exp(-age*10)
+		for i in 4:
+			var dir := Vector2.from_angle(i*PI/2)
+			var p := center + radius*dir
+			var side := dir.orthogonal()*6
+			var mark := PackedVector2Array([p+dir*6-side,p,p+dir*6+side])
+			details.draw_polyline(mark,Color(INK,fade),5,true)
+			details.draw_polyline(mark,Color(CANDLE,fade),3,true)
+		details.draw_arc(center,8+age*38,0,TAU,36,Color(CANDLE,fade),2,true)
 
 func _label(font: Font, at: Vector2, caption: String, color: Color) -> void:
 	details.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 5, Color("191313"))

@@ -1,0 +1,269 @@
+class_name BattleHUD
+extends GameCanvas
+
+const Build = House.Build
+const Stat = House.Stat
+const SEND := {
+	"1": Battle.Dispatch.ONE, "2": Battle.Dispatch.HALF, "3": Battle.Dispatch.HOME,
+	"4": Battle.Dispatch.ALL_IN, "R": Battle.Dispatch.REGROUP,
+}
+const COMMANDS := {
+	"1": ["Send one", "Send one spirit from home to claim a ring"],
+	"2": ["Send half", "Send half the spirits at home, rounded up"],
+	"3": ["Send all", "Send every available spirit at home"],
+	"4": ["All in", "Send everyone, including ring guards"],
+	"R": ["Regroup", "Send everyone except one guard per ring"],
+	"C": ["Rally", "Send future spirits here. Aim at home to reset."],
+	"X": ["Retreat", "Bring everyone home and reset the rally point"],
+}
+const EFFECTS := [
+	"Increase maximum spirit health.",
+	"Spawn new spirits faster.",
+	"Shorten the time between strikes.",
+	"Deal more damage per strike.",
+	"Recover health even in combat.",
+	"Raise the chance of double damage.",
+]
+var game: Battle
+var board: Battlefield
+var notice := ""
+var expires := 0.0
+var minimap := Rect2()
+var atlas := FieldAtlas.new(self)
+var pending := ""
+var danger_until := 0.0
+var hud_panels: Array[Rect2] = []
+var deck := Rect2()
+var resources := Rect2()
+var map_frame := Rect2()
+
+func can_target(point: Vector2) -> bool:
+	if minimap.has_point(point):
+		return true
+	for rect in hud_panels:
+		if rect.has_point(point):
+			return false
+	return Rect2(Vector2.ZERO,size).has_point(point)
+
+func flash(message: String, seconds := 2.0) -> void:
+	notice = message
+	expires = game.elapsed + seconds
+
+func _clock() -> String:
+	return "%02d:%02d" % [int(game.elapsed) / 60, int(game.elapsed) % 60]
+
+func _bonus(h: House, stat: int, extra := 0) -> String:
+	var value := h.bonus(stat, extra)
+	if stat == Stat.REGEN:
+		return "%.2f HP/s" % value
+	return "%.2f%%" % (100 * value)
+
+func _hud() -> void:
+	var h := game.houses[0]
+	var width := minf(1584,size.x-32)
+	var left := (size.x-width)/2
+	var bottom := size.y-15
+	map_frame = Rect2(left,bottom-225,268,225)
+	minimap = Rect2(left+10,bottom-192,248,182)
+	deck = Rect2(left+278,bottom-196,width-278,196)
+	resources = Rect2(16,16,677,62)
+	hud_panels.assign([resources,map_frame,deck])
+	_resources(h)
+	_panel(map_frame)
+	atlas.draw(board,minimap)
+	_home_status(h)
+	_panel(deck)
+	var orders_width := roundf(deck.size.x * 0.437)
+	var divider := deck.position.x+orders_width
+	draw_line(Vector2(divider,bottom-180),Vector2(divider,bottom-16),LINE)
+	_orders(deck.position+Vector2(14,12),orders_width-28)
+	_upgrades(h,Vector2(divider+14,bottom-184),deck.end.x-divider-28)
+	_incoming()
+	if game.elapsed < danger_until:
+		var warning := Rect2(16,87,334,42)
+		hud_panels.append(warning)
+		_plate(warning,Color("802d29"),Color("4e1b21"),Color("ffb888"))
+		_icon(Icon.ALERT,warning.position+Vector2(23,21),21)
+		_left("Home under attack   ·   X to retreat",warning.position+Vector2(43,21),16,IVORY,bold)
+
+func _resources(h: House) -> void:
+	_panel(resources)
+	var at := resources.position+Vector2(0,31)
+	_icon(Icon.GOLD,at+Vector2(30,0),29)
+	_left(str(h.whole_gold()),at+Vector2(53,0),23,GOLD,bold)
+	_right("+%.1f/s" % h.income(),at+Vector2(189,0),17,GOLD)
+	_icon(Icon.ARMY,at+Vector2(232,0),26,IVORY)
+	var speed := h.spawn_multiplier()
+	_left("%d spirits" % h.army.size(),at+Vector2(254,-10 if speed<1 else 0),19,LIGHT)
+	if speed<1:
+		var speed_label := "Spawning paused" if speed==0 else "Spawn speed %d%%" % roundi(speed*100)
+		_left(speed_label,at+Vector2(254,12),14,GOLD)
+	_icon(Icon.SHRINE,at+Vector2(412,0),24,IVORY)
+	_left("%d standing" % game.remaining,at+Vector2(433,0),19)
+	_text(_clock(),at+Vector2(617,0),21,IVORY,bold)
+	for x in [206,384,559]:
+		draw_line(at+Vector2(x,-14),at+Vector2(x,14),LINE)
+	_button("help","Controls",Rect2(size.x-302,16,145,54),false,Icon.BOOK,17)
+	_button("pause","Pause",Rect2(size.x-147,16,131,54),false,Icon.PAUSE,17)
+
+	hud_panels.append(buttons["help"])
+	hud_panels.append(buttons["pause"])
+
+func _home_status(h: House) -> void:
+	var at := map_frame.position+Vector2(0,17)
+	_icon(Icon.STONE,at+Vector2(25,0),21,IVORY)
+	_left("Stone %d" % ceili(h.hp),at+Vector2(43,0),16,IVORY)
+	_icon(Icon.SHIELD,at+Vector2(151,0),20,Color("90dff4"))
+	_left("Shield %d" % ceili(h.shield),at+Vector2(167,0),16,LIGHT)
+	if h.shield_status()!="":
+		var box := Rect2(map_frame.position-Vector2(0,39),Vector2(268,36))
+		hud_panels.append(box)
+		_panel(box)
+		_text(h.shield_status(),at+Vector2(134,-38),17,GOLD)
+
+func _orders(at: Vector2, width: float) -> void:
+	var forces := game.forces()
+	var row := at + Vector2(width/2,13)
+	if pending!="":
+		_text("%s   ·   Click a destination   ·   Esc cancels" % COMMANDS[pending][0],row,17,GOLD,bold)
+	elif atlas.hint!="":
+		_text(atlas.hint,row,17,IVORY)
+	elif hovered in COMMANDS:
+		_text(COMMANDS[hovered][1],row,17,IVORY)
+	elif game.elapsed<expires:
+		_text(notice,row,17,GOLD,bold)
+	else:
+		_left("Orders",at+Vector2(2,13),19,IVORY,bold)
+		_right("%d ready at home" % forces.home.size(),at+Vector2(width-2,13),16,MUTED)
+
+	var step := (width+6)/4
+	var keys := ["1","2","3","4","R","C","X","home"]
+	for index in keys.size():
+		var id: String = keys[index]
+		var box := Rect2(at+Vector2((index%4)*step,37+(index/4)*73),Vector2(step-6,66))
+		buttons[id] = box
+		var active: bool = pending==id
+		var bg := Color("75412b") if active else TILE
+		if hovered==id:
+			bg = bg.lightened(0.10)
+		_plate(box,bg,Color("45251b") if active else INK,GOLD if active or hovered==id else LINE,5)
+		var home: bool = id=="home"
+		var w := 58 if home else 25
+		var p := box.position+Vector2(10,21)
+		_keycap("Space" if home else id,p+Vector2(w/2,0),w,GOLD if not home else MUTED)
+		var title: String = "Home" if home else COMMANDS[id][0]
+		var count := -1
+		if id in SEND:
+			count = forces.group(SEND[id]).size()
+			_right(str(count),p+Vector2(box.size.x-22,0),19,IVORY if count else MUTED,bold)
+		else:
+			var icon: int = {"C":Icon.FLAG,"X":Icon.RECALL,"home":Icon.HOME}[id]
+			_icon(icon,p+Vector2(box.size.x-31,0),20,Color("ff9880") if id=="X" else IVORY)
+		_text(title,box.get_center()+Vector2(0,15),17,LIGHT if count!=0 else MUTED)
+
+func _upgrades(h: House, at: Vector2, width: float) -> void:
+	var manual := h.build == Build.MANUAL
+	var amount := House.BATCH if manual and Input.is_key_pressed(KEY_SHIFT) else 1
+	var upcoming := h.next_stat()
+	_left("Upgrades",at+Vector2(2,13),19,IVORY,bold)
+	_left("Lv %d" % h.total_levels(),at+Vector2(108,13),16,MUTED)
+	var status := "Auto-buy off   ·   Shift + click buys up to five"
+	if not manual:
+		status = "%s   ·   %s %s" % [Build.keys()[h.build].capitalize(),"Once" if h.one_off>=0 else "Next",House.STATS[upcoming]]
+	_right(status,at+Vector2(width,13),16,MUTED if manual else GOLD)
+	var step := (width+6)/6
+	for i in 6:
+		var id := "buy"+str(i)
+		var count := h.affordable(i,amount)
+		var box := Rect2(at+Vector2(step*i,37),Vector2(step-6,97))
+		buttons[id] = box
+		var point := box.get_center()
+		var tone: Color = ACCENTS[i]
+		var edge := GOLD if i == upcoming or hovered==id else (Color(tone,0.64) if i in h.priorities else LINE)
+		var bg := Color("304454") if hovered==id else TILE
+		_plate(box,bg.lerp(tone,0.09 if count else 0.02),INK,edge,5)
+		_icon(i,point+Vector2(-16,-23),32,tone)
+		_left(str(h.levels[i]),point+Vector2(7,-23),18,IVORY,bold)
+		_text("Regen" if i==Stat.REGEN else House.STATS[i],point+Vector2(0,7),16)
+		_icon(Icon.GOLD,point+Vector2(-13,31),17,GOLD if count else MUTED)
+		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,31),16,GOLD if count else MUTED,bold)
+		if upcoming==i:
+			_diamond(Vector2(point.x,box.position.y),5)
+	var x := at.x
+	for i in Build.size():
+		var id := "build"+str(i)
+		var w := roundf(width*[0.126,0.09,0.114,0.128,0.09,0.162,0.154,0.136][i])
+		if i == Build.CUSTOM:
+			w = at.x+width-x
+		var box := Rect2(x,at.y+140,w,36)
+		buttons[id] = box
+		if h.build==i or hovered==id:
+			_plate(box,Color("483a29") if h.build==i else TILE,INK,BRASS,4)
+		_text(Build.keys()[i].capitalize(),box.get_center(),15,GOLD if h.build==i or hovered==id else MUTED)
+		x += w
+	if hovered.begins_with("buy") or hovered.begins_with("build"):
+		_info(h,int(hovered.right(1)),amount)
+
+func _info(h: House, index: int, amount: int) -> void:
+	var purchase := hovered.begins_with("buy")
+	var x := minf(buttons[hovered].get_center().x,deck.end.x-212)
+	var box := Rect2(x-212,deck.position.y-154,424,142)
+	hud_panels.append(box)
+	_panel(box)
+	var p := box.position+Vector2(22,28)
+	if purchase:
+		var count := maxi(1,h.affordable(index,amount))
+		_icon(index,p+Vector2(12,0),27,ACCENTS[index])
+		_left(House.STATS[index],p+Vector2(36,0),21,IVORY,bold)
+		_keycap("Alt + %d" % (index+1),p+Vector2(341,0),82)
+		_left(EFFECTS[index],p+Vector2(0,32),17,MUTED)
+		_left("%s   →   %s" % [_bonus(h,index),_bonus(h,index,count)],p+Vector2(0,61),19,LIGHT)
+		var action := "Buy %d for %d gold" % [count,h.cost(index,count)]
+		if h.build != Build.MANUAL:
+			action = "Cancel queued purchase" if h.one_off==index else "Buy once, then resume auto-buy"
+		elif h.whole_gold()<h.price(index):
+			action = "Need %d more gold" % (h.price(index)-h.whole_gold())
+		_left(action,p+Vector2(0,90),17,GOLD)
+	else:
+		_left("Auto-buy   ·   "+Build.keys()[index].capitalize(),p,21,IVORY,bold)
+		var hint := "Repeat this order as gold comes in."
+		if index==Build.MANUAL:
+			hint = "Stop auto-buy and keep your levels."
+		elif index==Build.CUSTOM:
+			hint = "Pause to choose your own upgrade order."
+		_left(hint,p+Vector2(0,36),17,MUTED)
+		if index==Build.MANUAL or index==Build.CUSTOM:
+			_left("Shift + click buys up to five." if index==Build.MANUAL else "Apply to repeat the cycle.",p+Vector2(0,79),17,GOLD)
+		else:
+			var order: Array = House.PRESETS[index]
+			var spacing := minf(128,384.0/order.size())
+			for i in order.size():
+				var slot := p+Vector2(190+spacing*(i+0.5-order.size()/2.0),72)
+				_icon(order[i],slot,32,ACCENTS[order[i]])
+				var label: String = ["Health","Spawn","Attack","Damage","Regen","Crit"][order[i]]
+				_text(label,slot+Vector2(0,26),14,LIGHT)
+				if i<order.size()-1:
+					_icon(Icon.ARROW,slot+Vector2(spacing/2,0),16,MUTED)
+
+func _incoming() -> void:
+	if game.incoming.is_empty():
+		return
+	var teams := game.incoming.keys()
+	teams.sort_custom(func(a: int,b: int): return game.incoming[a].eta < game.incoming[b].eta)
+	var at := Vector2(size.x-302,82)
+	var box := Rect2(at,Vector2(286,45+teams.size()*32))
+	hud_panels.append(box)
+	_plate(box,Color("4a242cfa"),Color("211d2bfa"),Color("f09b6d"))
+	_icon(Icon.ALERT,at+Vector2(24,22),19,Color("ffbb84"))
+	_left("Incoming",at+Vector2(42,22),17,IVORY,bold)
+	_right("Arrival",at+Vector2(269,22),15,IVORY)
+	draw_line(at+Vector2(15,39),at+Vector2(270,39),LINE)
+	for i in teams.size():
+		var team: int = teams[i]
+		var wave := game.incoming[team]
+		var row := at+Vector2(0,57+i*32)
+		_diamond(row+Vector2(23,0),7,Battlefield.PALETTE[team].lightened(0.18))
+		_left("Rival %d" % (team+1),row+Vector2(40,0),16,LIGHT)
+		_icon(Icon.ARMY,row+Vector2(124,0),18,MUTED)
+		_left(str(wave.count),row+Vector2(140,0),16)
+		_right("At home" if wave.eta<=0 else "~%ds" % ceili(wave.eta),row+Vector2(269,0),17,GOLD,bold)

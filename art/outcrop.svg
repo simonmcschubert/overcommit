@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="256" viewBox="0 0 300 100">
+  <defs>
+    <linearGradient id="stone" x2="0%" y2="100%"><stop stop-color="#fff5d5"/><stop offset="1" stop-color="#cba294"/></linearGradient>
+    <linearGradient id="leaf" x2="0%" y2="100%"><stop stop-color="#d1bc61"/><stop offset=".35" stop-color="#698b6b"/><stop offset="1" stop-color="#294755"/></linearGradient>
+    <linearGradient id="blue" x2="0%" y2="100%"><stop stop-color="#a8c6a9"/><stop offset="1" stop-color="#345764"/></linearGradient>
+  </defs>
+  <!-- Sunlit salt shards -->
+  <g transform="translate(2 8)">
+    <path d="M75 64 30 82 2 80l11-8H6l24-12 44-5Z" fill="#6c517e" opacity=".32"/>
+    <path d="M19 54 34 51 35 33 46 27 53 38 55 15 68 9 74 20 70 42 79 31 88 34 90 44 79 60 91 61 85 69 45 74 23 68Z" fill="url(#stone)"/>
+    <path d="M19 54 33 56 39 71 23 68M35 33 44 37 48 73 36 70M55 15 63 22 58 72 49 73M70 42 79 31 73 47 64 66 64 57" fill="#a28ca2"/>
+    <path d="M35 33 46 27 53 38 44 37M55 15 68 9 74 20 63 22M79 31 88 34 90 44 77 44M19 54 34 51 33 56M45 61 53 52 69 56 59 64" fill="#fffae3"/>
+    <path d="M44 37 49 58M64 22 61 53M77 46 67 66M74 20 70 42" stroke="#fff9dd" stroke-width="2"/>
+    <path d="M17 76l8-5 10 5-9 5ZM66 76l12-5 5 5-11 3ZM7 59l7-1 1 4-6 2Z" fill="#ffeacb"/>
+  </g>
+  <!-- Salt agave -->
+  <g transform="translate(100)">
+    <path fill="#775265" opacity=".4" d="M70 67 42 85 15 91l7-11-18 6 8-11-7-2 22-9 48-5Z"/>
+    <path fill="url(#leaf)" d="M55 75Q21 65 16 32L42 52 36 15 56 41 65 6 71 43 90 23 79 51 98 50 76 72Z"/>
+    <path fill="url(#blue)" d="M55 75 28 62 4 58 24 49 37 55 32 30 54 56 65 19 67 56 87 36 79 60 97 64 77 74Z"/>
+    <path fill="#274855" d="M56 77 4 58 32 62 32 30 54 64 65 19 64 65 87 36 71 67 97 64 72 75Z"/>
+    <path fill="url(#leaf)" d="M20 78 46 60 51 31 62 64 82 55 72 77 81 83 63 79 53 90 45 75Z"/>
+    <path fill="none" stroke="#e9c683" stroke-width="2" d="M37 18 49 39M65 6 69 38M4 58 37 55 32 30 51 57 51 31 62 64 82 55 72 77M87 36 80 58M46 60 20 78"/>
+    <path fill="#295061" d="M20 78 46 60 44 71M53 90 58 71 51 31 51 73M82 55 65 70 72 77Z"/>
+  </g>
+  <!-- Low stepped rocks -->
+  <g transform="translate(200)">
+    <path d="M71 68 31 84H1l13-10-10-5 34-16Z" fill="#6b4d7e" opacity=".36"/>
+    <path fill="url(#stone)" d="M14 52 40 39 42 23 60 15 79 23 81 52 92 58 86 70 38 74 13 68Z"/>
+    <path fill="#af95a1" d="M13 68 14 52 34 58 38 74M40 43 42 23 61 31 60 71 45 72M64 56 74 62 74 71 63 71"/>
+    <path fill="#fff5db" d="M14 52 35 40 56 47 34 58M42 23 60 15 79 23 61 31M64 56 80 51 92 58 74 62M25 79 37 73 42 80 31 82M80 79 87 74 94 79Z"/>
+    <path fill="none" stroke="#fef2d4" stroke-width="2" d="M61 31 60 69M34 58 36 73M74 62V71"/>
+  </g>
+</svg>

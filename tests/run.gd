@@ -43,6 +43,7 @@ func _run() -> void:
 	_commands()
 	_retreat()
 	await _command_buttons()
+	await _battle_layout()
 	_auto_attack()
 	_fight()
 	_endings()
@@ -857,6 +858,71 @@ func _command_buttons() -> void:
 		click.button_index = button
 		main._input(click)
 		check(main.board.ground.zoom_width == width, "Wheel input leaves the view unchanged")
+	main.free()
+
+func _battle_layout() -> void:
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.set_process(false)
+	main.sounds.enabled = false
+	main.ui.bots = 11
+	main.start()
+	var ui: GameUI = main.ui
+	var h: House = main.game.houses[0]
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	for extent: Vector2 in [Vector2(1440,960),Vector2(1920,960)]:
+		main.size = extent
+		await process_frame
+		var actions := ui.buttons.keys()
+		check(actions.size() == 24, "All commands and purchases stay one click away")
+		for id in actions:
+			var box: Rect2 = ui.buttons[id]
+			check(Rect2(Vector2.ZERO,extent).encloses(box), "Visible battle button " + id)
+			check(not ui.can_target(box.get_center()), "Cannot send through " + id)
+			for other in actions:
+				if id < other:
+					check(not box.intersects(ui.buttons[other]), "Separate targets for %s and %s" % [id,other])
+		check(ui.can_target(ui.minimap.get_center()), "Minimap remains a valid target")
+		check(ui.can_target(extent/2), "The center remains playable")
+		var ground := main.board.ground
+		for center in [Vector2.ZERO,Field.SIZE/2,Field.SIZE]:
+			main._focus(center)
+			var sample := ground.region(extent)
+			check(Rect2(Vector2.ZERO,ground.size).grow(0.01).encloses(sample), "Panning stays on the terrain texture")
+			var point := ground.focus + Vector2(3,4)
+			var pixel := main.board.pos(point)
+			check(ground.pick(pixel,extent).distance_to(point)<0.01, "Panning keeps the command target under the cursor")
+			var baked := sample.position + pixel/extent*sample.size
+			var offset := point-Field.SIZE/2
+			offset.y = offset.y*Terrain.TILT - main.game.field.altitude(point)*cos(Terrain.ANGLE)
+			var expected := Vector2(ground.size)/2 + offset*ground.size.x/Terrain.MAP_WIDTH
+			check(baked.distance_to(expected)<0.01, "Sprites stay registered with the baked ground")
+	click.position = ui.buttons["2"].get_center()
+	main._input(click)
+	click.position = ui.deck.position+Vector2(30,18)
+	main._input(click)
+	check(ui.pending == "2" and main.game.forces().home.size()==5, "Panel gaps cannot consume an order")
+	click.position = ui.buttons["help"].get_center()
+	main._input(click)
+	await process_frame
+	check(ui.guide == 1 and ui.pending == "", "Controls opens directly on the command reference")
+	click.position = ui.buttons["guide2"].get_center()
+	main._input(click)
+	check(ui.guide == 2, "Read the economy guide without unpausing")
+	main._action("back")
+	await process_frame
+	h.gold = 30
+	click.position = ui.buttons["buy2"].get_center()
+	click.shift_pressed = true
+	main._input(click)
+	check(h.levels[2]==5 and h.whole_gold()==0, "Shift buys five from the attack card")
+	main._warning()
+	main._action("C")
+	check(ui.danger_until > main.game.elapsed, "Targeting does not dismiss an attack warning")
+	main.start()
+	check(ui.danger_until==0, "A new battle clears the previous warning")
 	main.free()
 
 func _retreat() -> void:

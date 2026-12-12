@@ -33,7 +33,7 @@ func start() -> void:
 	sounds.play(220)
 
 func _warning() -> void:
-	ui.flash("Home is under attack!   X to retreat", 4)
+	ui.danger_until = game.elapsed + 4.0
 	sounds.play(147,-7)
 
 func _fallen(team: int) -> void:
@@ -51,6 +51,7 @@ func _clear() -> void:
 	game = null
 	ui.board = null
 	ui.game = null
+	ui.danger_until = 0.0
 	ui.pending = ""
 	panning = false
 	remainder = 0.0
@@ -136,6 +137,8 @@ func _action(id: String, shift := false) -> void:
 		"help", "settings":
 			ui.previous_mode = ui.mode
 			ui.mode = Mode.HELP if id == "help" else Mode.SETTINGS
+			if id == "help" and ui.previous_mode == Mode.PLAY:
+				ui.guide = 1
 		"update":
 			if ui.updater.phase == GameUpdater.Phase.READY:
 				ui.updater.cancel()
@@ -182,6 +185,8 @@ func _action(id: String, shift := false) -> void:
 				ui.save()
 			elif id in GameUI.COMMANDS:
 				ui.pending = "" if ui.pending == id else id
+			elif id.begins_with("guide"):
+				ui.guide = int(id.right(1))
 			elif id.begins_with("build"):
 				var choice := int(id.right(1)) as House.Build
 				if choice == House.Build.CUSTOM:

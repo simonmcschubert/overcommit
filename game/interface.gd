@@ -1,40 +1,19 @@
 class_name GameUI
-extends Control
+extends BattleHUD
 
 enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS, CUSTOM }
-const Build = House.Build
-const Stat = House.Stat
 const BATTLE_CURSOR := preload("res://art/battle_cursor.svg")
-const GOLD := Color("ffd086")
-const LIGHT := Color("fff8eb")
-const MUTED := Color("bfc8d5")
-const DARK := Color("12233af5")
 const COVER := preload("res://art/salt_flats.webp")
-const SEND := {
-	"1": Battle.Dispatch.ONE, "2": Battle.Dispatch.HALF, "3": Battle.Dispatch.HOME,
-	"4": Battle.Dispatch.ALL_IN, "R": Battle.Dispatch.REGROUP,
-}
-const COMMANDS := {
-	"1": ["Send one", "Send one spirit from home to claim a ring"],
-	"2": ["Send half", "Send half the spirits at home, rounded up"],
-	"3": ["Send all", "Send every available spirit at home"],
-	"4": ["All in", "Send everyone, including ring guards"],
-	"R": ["Regroup", "Send everyone except one guard per ring"],
-	"C": ["Rally", "Send future spirits here. Aim at home to reset."],
-	"X": ["Retreat", "Bring everyone home and reset the rally point"],
-}
-const SHORTCUTS := [
-	["W A S D   /   Space", "Pan the battlefield  /  center on home"],
-	["Minimap", "Click or drag to pan. Hover for details."],
-	["Click / Alt + 1–6", "Buy one level, or override the next auto purchase"],
-	["Manual", "Save gold. Shift + click buys up to five levels."],
-	["Auto-buy", "Pick a build to spend gold or make a Custom cycle."],
-	["Esc   /   F11", "Cancel an order or pause  /  toggle fullscreen"],
-]
-var mode := Mode.TITLE
+const WORDMARK := preload("res://art/wordmark.svg")
+
+var mode := Mode.TITLE:
+	set(value):
+		mode = value
+		buttons.clear()
+		hovered = ""
+		guide = 0
 var previous_mode := Mode.TITLE
-var game: Battle
-var board: Battlefield
+var guide := 0
 var profile := ConfigFile.new()
 var settings_path := "user://settings.cfg"
 var unit_type: int = UnitArt.Type.SUN_GATE
@@ -48,20 +27,12 @@ var terrain: int = Field.Density.MEDIUM:
 	set(value):
 		terrain = clampi(value, Field.Density.LOW, Field.Density.HIGH)
 var sound := true
-var buttons := {}
-var notice := ""
-var expires := 0.0
-var minimap := Rect2()
-var atlas := FieldAtlas.new(self)
-var pending := ""
-var hud_panels: Array[Rect2] = []
-var serif := SystemFont.new()
-var hovered := ""
 var picks: Array[int] = []
 var result := ""
 var updater := GameUpdater.new()
 
 func _init() -> void:
+	super()
 	add_child(updater)
 
 func _ready() -> void:
@@ -69,7 +40,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	Input.set_custom_mouse_cursor(BATTLE_CURSOR, Input.CURSOR_CROSS, Vector2(26, 26))
-	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
 	profile.load(settings_path)
 	unit_type = UnitArt.from_setting(profile.get_value("settings", "unit_type", ""))
 	bots = profile.get_value("settings", "bots", bots)
@@ -98,360 +68,345 @@ func finish() -> void:
 	save()
 	mode = Mode.RESULTS
 
-func flash(message: String, seconds := 2.0) -> void:
-	notice = message
-	expires = game.elapsed + seconds
-
-func hit(point: Vector2) -> String:
-	for name in buttons:
-		if buttons[name].has_point(point):
-			return name
-	return ""
-
-func can_target(point: Vector2) -> bool:
-	if minimap.has_point(point):
-		return true
-	for rect in hud_panels:
-		if rect.has_point(point):
-			return false
-	return Rect2(Vector2.ZERO, size).has_point(point)
-
 func _process(_delta: float) -> void:
-	hovered = hit(get_local_mouse_position())
+	var mouse := get_local_mouse_position()
+	hovered = hit(mouse)
 	if hovered != "":
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	elif mode == Mode.PLAY and can_target(mouse):
+		mouse_default_cursor_shape = CURSOR_CROSS
 	else:
-		mouse_default_cursor_shape = CURSOR_CROSS if mode == Mode.PLAY else CURSOR_ARROW
+		mouse_default_cursor_shape = CURSOR_ARROW
 	queue_redraw()
-
-func _text(caption: String, at: Vector2, height: int, color := LIGHT, width := -1.0, fancy := false) -> void:
-	var font: Font = serif if fancy else ThemeDB.fallback_font
-	var align := HORIZONTAL_ALIGNMENT_CENTER if width > 0 else HORIZONTAL_ALIGNMENT_LEFT
-	draw_string(font, at, caption, align, width, height, color)
-
-func _panel(rect: Rect2, fill := DARK, border := Color("947548")) -> void:
-	if mode == Mode.PLAY:
-		hud_panels.append(rect)
-	draw_rect(rect, fill)
-	draw_rect(rect, border, false, 1.4)
-	draw_rect(rect.grow(-4), Color(border, 0.27), false, 1)
-
-func _button(id: String, title: String, rect: Rect2, hot := false, font_size := 18, shortcut := "") -> void:
-	buttons[id] = rect
-	var fill := Color("d7ac61") if hot else DARK
-	if hovered == id:
-		fill = fill.lightened(0.13)
-	_panel(rect, fill, GOLD if hot or hovered == id else Color("896c46"))
-	var line := rect.position + Vector2(0, rect.size.y / 2 + 6)
-	var inset := 24 if shortcut != "" else 0
-	if shortcut != "":
-		_text(shortcut, line + Vector2(5, 0), 18, Color("573006") if hot else GOLD, 26)
-	_text(title, line + Vector2(inset, 0), font_size, Color("221708") if hot else LIGHT, rect.size.x - inset)
 
 func _draw() -> void:
 	buttons.clear()
 	hud_panels.clear()
-	if game and mode != Mode.TITLE:
+	if mode == Mode.PLAY:
 		_hud()
-	if mode != Mode.PLAY:
-		buttons.clear()
-		if not game:
-			var ratio := maxf(size.x / COVER.get_width(), size.y / COVER.get_height())
-			var extent := COVER.get_size() * ratio
-			draw_texture_rect(COVER, Rect2((size - extent) / 2, extent), false)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.035,0.02,0.04,0.6 if game else 0.26))
-		if mode == Mode.HELP:
-			_help()
-		elif mode == Mode.SETTINGS:
-			_settings()
-		elif mode == Mode.CUSTOM:
-			_custom_build()
-		else:
-			_menu()
+		return
+	if not game:
+		_cover()
+	if mode != Mode.TITLE:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("050e1cc7"))
+	match mode:
+		Mode.TITLE: _title()
+		Mode.HELP: _help()
+		Mode.SETTINGS: _settings()
+		Mode.CUSTOM: _custom_build()
+		_: _match_menu()
 
-func _custom_build() -> void:
-	var corner := size / 2 - Vector2(320, 186)
-	_panel(Rect2(corner, Vector2(640, 372)), DARK, GOLD)
-	_text("Custom build", corner + Vector2(0, 60), 36, LIGHT, 640, true)
-	_text("Pick upgrades in order. Click again to remove one.", corner + Vector2(0, 100), 18, MUTED, 640)
-	for i in House.STATS.size():
-		var at := corner + Vector2(32 + 196 * (i % 3), 126 + 60 * (i / 3))
-		var slot := picks.find(i)
-		var prefix := "%d  " % (slot + 1) if slot >= 0 else ""
-		_button("pick" + str(i), prefix + House.STATS[i], Rect2(at, Vector2(184, 50)), slot >= 0)
-	_text("Apply spends available gold and repeats this order.", corner + Vector2(0, 270), 18, GOLD, 640)
-	_button("cancel_build", "Cancel   Esc", Rect2(corner + Vector2(32, 294), Vector2(282, 50)))
-	var apply := Rect2(corner + Vector2(326, 294), Vector2(282, 50))
-	if picks.is_empty():
-		_panel(apply)
-		_text("Pick at least one", apply.position + Vector2(0, 31), 18, MUTED, apply.size.x)
+func _cover() -> void:
+	var ratio := maxf(size.x / COVER.get_width(), size.y / COVER.get_height())
+	var extent := COVER.get_size() * ratio
+	draw_texture_rect(COVER, Rect2((size - extent) / 2, extent), false)
+	if mode != Mode.TITLE:
+		return
+	draw_texture_rect(_wash(Color("061323f5"),Color("0a1c3600")),Rect2(0,0,size.x,size.y*0.49),false)
+	draw_texture_rect(_wash(Color("06132300"),Color("071220fd")),Rect2(0,size.y*0.53,size.x,size.y*0.47),false)
+	# Drifting flecks of sunlight over the flats. Independent of the simulation RNG.
+	var t := Time.get_ticks_msec() * 0.001
+	for i in 50:
+		var p := Vector2(fposmod(i*137.1+t*9,size.x),size.y*(0.78-fposmod(i*0.43+t*0.043,0.5)))
+		draw_circle(p, 1.0 + i % 3 * 0.6, Color(IVORY, 0.35 + 0.33 * sin(i+t*2)), true, -1, true)
+
+func _title() -> void:
+	var x := size.x/2
+	var sun := Vector2(x, size.y*0.07)
+	_sun(sun, 38)
+	for side in [-1,1]:
+		var dir := Vector2(side,0)
+		draw_line(sun+dir*48, sun+dir*152, GOLD, 1.3)
+		_diamond(sun+dir*156, 4)
+	var mark := Rect2(x-468,sun.y+40,936,121)
+	var shade := mark
+	shade.position.y += 5
+	draw_texture_rect(WORDMARK,shade,false,Color("14142bd4"))
+	draw_texture_rect(WORDMARK,mark,false)
+	var slogan := Vector2(x,mark.end.y+26)
+	draw_string_outline(ThemeDB.fallback_font, slogan+Vector2(-320,7),
+		"Be the last sanctuary standing",HORIZONTAL_ALIGNMENT_CENTER,640,23,5,Color("13203794"))
+	_text("Be the last sanctuary standing",slogan,23,IVORY,bold)
+
+	var row := Vector2(x-432,size.y-334)
+	_panel(Rect2(row,Vector2(864,104)))
+	_stepper(row,"Rivals",str(bots),"minus","plus",Icon.ARMY,bots>1,bots<11)
+	_stepper(row+Vector2(288,0),"Terrain",Field.Density.keys()[terrain].capitalize(),
+		"less_terrain","more_terrain",Icon.TERRAIN,terrain>0,terrain<2)
+	_stepper(row+Vector2(576,0),"Difficulty",Battle.Difficulty.keys()[difficulty].capitalize(),
+		"easier","harder",Icon.BATTLE,difficulty>0,difficulty<4)
+	for offset in [288,576]:
+		draw_line(row+Vector2(offset,18),row+Vector2(offset,86),LINE)
+	var hint := "You spawn %d spirits/min   ·   Each rival spawns %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
+	if hovered in ["less_terrain","more_terrain"]:
+		hint = "Higher terrain adds more lakes and mountain passes."
+	_text(hint,Vector2(x,row.y+130),17,LIGHT)
+	_button("primary","Begin battle",Rect2(x-205,size.y-174,410,70),true,-1,26)
+	var links := ["help","settings","quit"]
+	for i in 3:
+		var at := Vector2(x + (i-1)*204,size.y-54)
+		var id: String = links[i]
+		buttons[id] = Rect2(at-Vector2(94,24),Vector2(188,48))
+		var label: String = ["How to play","Settings","Quit"][i]
+		var w := ThemeDB.fallback_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+		_icon([Icon.BOOK,Icon.SETTINGS,Icon.EXIT][i],at-Vector2(w/2+6,0),24)
+		_text(label,at+Vector2(18,0),20,GOLD if hovered==id else LIGHT)
+		if i<2:
+			_diamond(at+Vector2(102,0),3,BRASS)
+
+func _stepper(at: Vector2, label: String, value: String, less: String, more: String,
+		icon: int, can_less: bool, can_more: bool) -> void:
+	var caption := label.to_upper()
+	var half := bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x/2
+	_icon(icon,at+Vector2(139-half,29),20)
+	_text(caption,at+Vector2(158,29),15,GOLD,bold)
+	_text(value,at+Vector2(144,67),27,LIGHT,serif)
+	for side in [-1,1]:
+		var id := more if side>0 else less
+		var point := at + Vector2(144+side*108,62)
+		var enabled := can_more if side>0 else can_less
+		if enabled:
+			buttons[id] = Rect2(point-Vector2(25,33),Vector2(50,66))
+		if hovered == id:
+			draw_circle(point,21,Color("ffffff1c"),true,-1,true)
+		var tip := point+Vector2(side*3,0)
+		draw_polyline([tip-Vector2(side*8,9),tip,tip-Vector2(side*8,-9)],
+			GOLD if enabled else Color("ffffff3d"),2.6,true)
+
+func _match_menu() -> void:
+	var paused := mode == Mode.PAUSE
+	var c := size/2
+	var at := c - Vector2(292,300)
+	_panel(Rect2(at,Vector2(584,600)),true)
+	var title := "Paused" if paused else result
+	if paused:
+		_icon(Icon.PAUSE,at+Vector2(292,57),32)
 	else:
-		_button("apply_build", "Apply", apply, true)
+		_icon(Icon.CUP if result=="Victory" else Icon.SHIELD,at+Vector2(292,57),44)
+	_text(title,at+Vector2(292,117),52,IVORY,serif)
+	var h := game.houses[0]
+	var rank := 1 if result=="Victory" else game.remaining+1
+	var labels := ["Time","Standing" if paused else "Rank","Kills"]
+	var values := [_clock(),"%d / %d" % [game.remaining if paused else rank,game.houses.size()],str(h.kills)]
+	for i in 3:
+		var slot := at+Vector2(122+i*170,194)
+		_text(labels[i].to_upper(),slot,15,GOLD,bold)
+		_text(values[i],slot+Vector2(0,35),25,LIGHT)
+		if i<2:
+			draw_line(slot+Vector2(85,-6),slot+Vector2(85,44),LINE)
+	_button("primary","Resume" if paused else "Play again",Rect2(at+Vector2(58,282),Vector2(468,66)),true,-1,23)
+	_button("help","How to play",Rect2(at+Vector2(58,362),Vector2(228,54)),false,Icon.BOOK)
+	_button("settings","Settings",Rect2(at+Vector2(298,362),Vector2(228,54)),false,Icon.SETTINGS)
+	_button("quit","End match" if paused else "Main menu",Rect2(at+Vector2(58,430),Vector2(468,54)))
+	draw_line(at+Vector2(58,514),at+Vector2(526,514),LINE)
+	var totals := "Battles  %d     ·     Wins  %d     ·     Kills  %d" % [profile.get_value("stats","matches",0),
+		profile.get_value("stats","wins",0),profile.get_value("stats","kills",0)]
+	_text(totals, at+Vector2(292,554),17,MUTED)
 
-func _stepper(at: Vector2, label: String, less: String, more: String) -> void:
-	_button(less, "−", Rect2(at, Vector2(54,46)))
-	_button(more, "+", Rect2(at + Vector2(358,0), Vector2(54,46)))
-	_text(label, at + Vector2(0,30), 22, LIGHT, 412, true)
+func _heading(title: String, center: Vector2) -> void:
+	var half := serif.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,42).x/2
+	_text(title,center,42,IVORY,serif)
+	for side in [-1,1]:
+		var p := center + Vector2(side*(half+24),0)
+		_diamond(p,5)
+		draw_line(p,p+Vector2(side*76,0),BRASS)
 
-func _menu() -> void:
-	var center := size / 2
-	var title := "OVERCOMMIT"
-	if mode == Mode.RESULTS:
-		title = result
-	elif mode == Mode.PAUSE:
-		title = "Paused"
-	var extent := Vector2(556, 678 if mode == Mode.TITLE else 530)
-	var rect := Rect2(center - extent / 2, extent)
-	_panel(rect, DARK, GOLD)
-	var origin_y := rect.position.y + 60
-	var left := center.x - 206
-	var level: String = Battle.Difficulty.keys()[difficulty].capitalize()
-	var banner: String = UnitArt.NAMES[unit_type].to_upper() if mode == Mode.TITLE else level.to_upper() + " DIFFICULTY"
-	_text("✦    %s    ✦" % banner, Vector2(left, origin_y), 14, GOLD, 412)
-	_text(title, Vector2(center.x - 272,origin_y + 75), 55, LIGHT, 544, true)
-	if mode == Mode.RESULTS:
-		_text("%s   ·   %d spirits defeated   ·   Rank %d / %d" % [_clock(), game.houses[0].kills, 1 if result == "Victory" else game.remaining + 1, game.houses.size()], Vector2(left,center.y - 72), 18, LIGHT, 412)
-	elif mode == Mode.TITLE:
-		_text("Be the last sanctuary standing on the salt flats.", Vector2(center.x - 255, origin_y + 115), 18, MUTED, 510)
-		_stepper(Vector2(left, origin_y + 144), "1 rival" if bots == 1 else "%d rivals" % bots, "minus", "plus")
-		_stepper(Vector2(left, origin_y + 202), "Terrain   ·   " + Field.Density.keys()[terrain].capitalize(), "less_terrain", "more_terrain")
-		_stepper(Vector2(left, origin_y + 260), "Difficulty   ·   " + level, "easier", "harder")
-		var rates := "Base spawn rate   ·   You %d/min   ·   Each rival %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
-		_text(rates, Vector2(center.x - 255, origin_y + 336), 16, MUTED, 510)
-	else:
-		_text("%s   ·   %d sanctuaries standing" % [_clock(), game.remaining], Vector2(left,center.y - 70), 19, MUTED, 412)
-	var title_button := "Begin battle" if mode == Mode.TITLE else ("Play again" if mode == Mode.RESULTS else "Resume")
-	var actions_y := rect.end.y - 259
-	_button("primary", title_button, Rect2(left,actions_y,412,60), true)
-	_button("help", "How to play", Rect2(left,actions_y + 72,200,50))
-	_button("settings", "Settings", Rect2(left+212,actions_y + 72,200,50))
-	_button("quit", "Quit" if mode == Mode.TITLE else ("End match" if mode == Mode.PAUSE else "Main menu"), Rect2(left,actions_y + 134,412,50))
-	var matches: int = profile.get_value("stats", "matches", 0)
-	var wins: int = profile.get_value("stats", "wins", 0)
-	var kills: int = profile.get_value("stats", "kills", 0)
-	var stats := "Battles  %d     ·     Wins  %d     ·     Kills  %d" % [matches,wins,kills]
-	_text(stats, Vector2(left,rect.end.y - 34), 16, MUTED, 412)
-
-func _unit_choice(index: int, rect: Rect2) -> void:
-	var title: String = UnitArt.NAMES[index]
-	var id := "unit_" + title
-	buttons[id] = rect
-	var chosen := index == unit_type
-	var ink := Color("18263c")
-	var fill := Color("ffbfaa") if chosen else Color("f5e1ce")
-	if hovered == id:
-		fill = fill.lightened(0.18)
-	draw_rect(rect, fill)
-	var center := rect.get_center()
-	var base := Rect2(center + Vector2(-42,-86), Vector2(114,114))
-	var unit := Rect2(center + Vector2(-70,-12), Vector2(68,68))
-	draw_texture_rect(UnitArt.BASES[index], base, false)
-	if index == UnitArt.Type.BIG_SHADOW:
-		draw_texture_rect(UnitArt.WOLF, Rect2(unit.position + Vector2(-10,30), Vector2(78,42)), false, UnitArt.SHADE)
-		unit = unit.grow(-12)
-		unit.position += Vector2(27,-15)
-	draw_texture_rect(UnitArt.UNITS[index], unit, false)
-	_text(title, rect.position + Vector2(0,rect.size.y-18), 19, ink, rect.size.x)
+func _unit_choice(i: int, box: Rect2) -> void:
+	var id: String = "unit_" + UnitArt.NAMES[i]
+	var chosen := i == unit_type
+	var over := hovered == id
+	if not updater.busy():
+		buttons[id] = box
+	var center := box.get_center()
+	var sky := Rect2(box.position,Vector2(box.size.x,box.size.y-50))
+	var origins := [Vector2(485,226), Vector2(765,245), Vector2(1130,190), Vector2(310,312), Vector2(820,230)]
+	draw_texture_rect_region(COVER,sky,Rect2(origins[i],sky.size*2.0))
+	draw_texture_rect(_wash(Color("1d305272"),Color("ffe2b79e")),sky,false)
+	var lift := -5 if over else 0
+	var base := Rect2(center+Vector2(-66,-103+lift),Vector2(149,149))
+	var unit := Rect2(center+Vector2(-84,-19+lift),Vector2(80,80))
+	draw_texture_rect(UnitArt.BASES[i],base,false)
+	if i == UnitArt.Type.BIG_SHADOW:
+		draw_texture_rect(UnitArt.WOLF,Rect2(unit.position+Vector2(-4,34),Vector2(90,47)),false,UnitArt.SHADE)
+		unit = unit.grow(-13)
+		unit.position += Vector2(24,-14)
+	draw_texture_rect(UnitArt.UNITS[i],unit,false)
+	draw_rect(Rect2(box.position.x,box.end.y-50,box.size.x,50), Color("883424") if chosen else TILE)
+	_text(UnitArt.NAMES[i],Vector2(center.x,box.end.y-25),20,IVORY if chosen else LIGHT,bold)
+	draw_rect(box,GOLD if chosen or over else LINE,false,3 if chosen else 1)
 	if chosen:
-		draw_rect(rect.grow(3), GOLD, false, 3)
-		var mark := rect.position + Vector2(20,20)
-		draw_circle(mark, 13, ink, true, -1, true)
-		draw_polyline([mark + Vector2(-6,0), mark + Vector2(-2,4), mark + Vector2(6,-5)], LIGHT, 3, true)
+		var p := box.position+Vector2(24,24)
+		draw_circle(p,16,Color("8e241c"),true,-1,true)
+		draw_circle(p,16,GOLD,false,1.7,true)
+		_icon(Icon.CHECK,p,19,IVORY)
+
+func _toggle(id: String, label: String, active: bool, icon: int, at: Vector2) -> void:
+	var box := Rect2(at,Vector2(495,74))
+	if not updater.busy():
+		buttons[id] = box
+	_plate(box,TILE if id==hovered else Color("192c3d"),Color("142334"),GOLD if id==hovered else LINE)
+	_icon(icon,at+Vector2(38,37),26)
+	_left(label,at+Vector2(68,37),20)
+	_right("On" if active else "Off",at+Vector2(390,37),18,IVORY if active else MUTED)
+	var switch := at+Vector2(439,37)
+	draw_line(switch-Vector2(15,0),switch+Vector2(15,0),GOLD if active else Color("526272"),27,true)
+	for side in [-1,1]:
+		draw_circle(switch+Vector2(side*15,0),13.5,GOLD if active else Color("526272"),true,-1,true)
+	draw_circle(switch+Vector2(15 if active else -15,0),10,INK if active else LIGHT,true,-1,true)
 
 func _settings() -> void:
-	var center := size / 2
-	var left := center.x - 206
-	_panel(Rect2(center - Vector2(514,353), Vector2(1028,706)), DARK, GOLD)
-	_text("Settings", Vector2(left,center.y - 291),40,LIGHT,412,true)
-	_text("Unit type", center + Vector2(-472,-241),22,GOLD)
-	_text("Changes your army and base. All types play the same.", center + Vector2(-336,-241),18,MUTED)
+	var at := size/2 - Vector2(557,373)
+	_panel(Rect2(at,Vector2(1114,746)),true)
+	_heading("Settings",at+Vector2(557,67))
+	_left("Unit type",at+Vector2(54,141),25,IVORY,serif)
+	_right("Changes your spirits and sanctuary. All five play the same.",at+Vector2(1060,141),17,MUTED)
 	for i in UnitArt.NAMES.size():
-		_unit_choice(i, Rect2(center + Vector2(-472 + i*192,-218), Vector2(176,198)))
-	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left,center.y + 20,200,50))
-	var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	_button("fullscreen", "Windowed" if fullscreen else "Fullscreen", Rect2(left+212,center.y + 20,200,50))
+		_unit_choice(i,Rect2(at+Vector2(54+i*204,173),Vector2(190,240)))
+	_toggle("sound","Sound effects",sound,Icon.SOUND,at+Vector2(54,441))
+	_toggle("fullscreen","Fullscreen",DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN,
+		Icon.DISPLAY,at+Vector2(565,441))
+	_icon(Icon.UPDATE,at+Vector2(92,575),26)
+	_left(updater.build_label(),at+Vector2(122,560),19,IVORY,bold)
 	var paused := previous_mode == Mode.PAUSE
 	var ready := updater.phase == GameUpdater.Phase.READY
-	var box := Rect2(left,center.y + 82,412,50)
+	var box := Rect2(at+Vector2(752,547),Vector2(308,56))
+	var status := updater.status
 	if updater.busy():
-		_panel(box)
-		var bar := box.grow(-5)
 		var progress := updater.progress()
-		bar.size.x *= progress
-		draw_rect(bar, Color("79552d"))
-		var caption := updater.status
+		draw_rect(box,INK)
+		draw_rect(Rect2(box.position,Vector2(box.size.x*progress,box.size.y)),Color("78562d"))
 		if updater.phase == GameUpdater.Phase.DOWNLOADING:
-			caption += "   %d%%" % int(progress * 100)
-		_text(caption, Vector2(left,center.y - 13),18,LIGHT,412)
+			_text("%d%%" % int(progress*100),box.get_center(),18)
+		else:
+			_text("Please wait…",box.get_center(),18,MUTED)
 	else:
 		var label := "Update after battle" if paused else "Update and restart"
-		_button("update", "Cancel pending update" if ready else label, box)
-	_text(updater.build_label(), Vector2(left,center.y + 165),18,GOLD,412)
-	var hint := "Restarts when you return to the main menu." if paused or ready else "Restarts only if a new build is available."
-	if not updater.busy() and updater.status != "":
-		hint = updater.status
-	_text(hint, Vector2(left,center.y + 198),16,MUTED,412)
+		_button("update","Cancel pending update" if ready else label,box)
+	if status == "":
+		status = "Installs when you return to the main menu." if paused else "Restarts only if a new build is available."
+	_left(status,at+Vector2(122,589),17,MUTED)
 	if updater.phase != GameUpdater.Phase.INSTALLING:
-		_button("back", "Cancel" if updater.busy() else "Back", Rect2(left,center.y + 248,412,54), true)
+		_button("back","Cancel" if updater.busy() else "Back",Rect2(at+Vector2(407,643),Vector2(300,58)),true)
+
+func _tabs(at: Vector2) -> void:
+	for i in 3:
+		var box := Rect2(at+Vector2(308*i,0),Vector2(300,54))
+		var id := "guide"+str(i)
+		buttons[id] = box
+		_plate(box,TILE if guide==i or hovered==id else INK,INK,GOLD if guide==i else LINE)
+		_text(["First battle","Commands","Economy"][i],box.get_center(),20,GOLD if guide==i else LIGHT,bold)
+
+func _lesson(i: int, box: Rect2) -> void:
+	var center := box.get_center()
+	_plate(box,TILE,Color("111e2c"),LINE,10)
+	var p := center-Vector2(0,84)
+	draw_circle(p,100,Color("f6c1770d"),true,-1,true)
+	draw_circle(p,90,Color("ffcc7c42"),false,1,true)
+	if i==0:
+		draw_texture_rect(UnitArt.BASES[unit_type],Rect2(p-Vector2(85,92),Vector2(170,170)),false)
+	elif i==1:
+		draw_set_transform(p,0,Vector2(1,0.64))
+		draw_circle(Vector2.ZERO,74,Color("f6c46635"),true,-1,true)
+		draw_circle(Vector2.ZERO,74,GOLD,false,3,true)
+		draw_set_transform(Vector2.ZERO)
+		_icon(Icon.GOLD,p,58)
+		for side in [-1,1]:
+			_diamond(p+Vector2(side*74,0),7)
+	else:
+		var kind := unit_type
+		for j in 3:
+			var width := 116 if j==2 else 78
+			var offset: Vector2 = [Vector2(-55,-20),Vector2(54,-20),Vector2(0,23)][j]
+			draw_texture_rect(UnitArt.UNITS[kind], Rect2(p+offset-Vector2.ONE*width/2,Vector2.ONE*width),false)
+	_text(["Defend home","Claim gold","Break their stone"][i],center+Vector2(0,57),25,IVORY,serif)
+	var tips := [
+		["Your red sanctuary spawns","spirits. Keep some home","to fend off raids."],
+		["Point at a ring and press 1.","Leave a spirit there to earn","gold for army upgrades."],
+		["Point at a rival and press 3","to send everyone at home.","Be the last sanctuary standing."]]
+	for j in 3:
+		_text(tips[i][j],center+Vector2(0,110+28*j),17,LIGHT)
+
+func _reference(at: Vector2, heading: String, rows: Array) -> void:
+	_left(heading,at,25,IVORY,serif)
+	for i in rows.size():
+		var p := at+Vector2(0,48+47*i)
+		draw_line(p-Vector2(0,23),p+Vector2(482,-23),LINE)
+		_left(rows[i][0],p,17,GOLD,bold)
+		_left(rows[i][1],p+Vector2(144,0),17,LIGHT)
 
 func _help() -> void:
-	var corner := size / 2 - Vector2(398,427)
-	_panel(Rect2(corner,Vector2(796,854)),DARK,GOLD)
-	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
-	_text("Destroy the other bases. Defend your red sanctuary.",corner + Vector2(0,108),20,GOLD,796)
-	_text("Point at the field or minimap and press a key. Spirits fight along the way.", corner + Vector2(46,146),18)
-	_text("Or click a command, then click a destination. Retreat takes effect immediately.", corner + Vector2(46,171),18)
-	var y := 210
-	for id in COMMANDS:
-		var line := corner + Vector2(46, y)
-		_text(id + "   " + COMMANDS[id][0], line, 18, GOLD)
-		_text(COMMANDS[id][1], line + Vector2(214,0), 18)
-		y += 28
-	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46, y + 14 + 28 * i)
-		_text(SHORTCUTS[i][0],p,18,GOLD)
-		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
-	_text("Spawning slows above %d spirits and stops at %d per army." % [House.ARMY_SOFT_CAP, House.ARMY_LIMIT],corner + Vector2(46,623),18,GOLD)
-	_text("Incoming times estimate the first arrival. Fighting can delay it.",corner + Vector2(46,648),18,MUTED)
-	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,673),18,MUTED)
-	_text("Earn 1 gold/s plus a share of %d gold for damaging enemy stone." % House.STONE_GOLD,corner + Vector2(46,698),18,MUTED)
-	_text("Guard up to 4 uncontested rings for +%.1f, +%.1f, +%.1f and +%.1f/s." % House.WELL_INCOME,corner + Vector2(46,723),18,GOLD)
-	_text("Each stat starts at %d gold. +1 every %d levels. Gains shrink after %d." % [House.BASE_PRICE, House.LEVELS_PER_PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,748),18,MUTED)
-	_button("back","Back",Rect2(corner + Vector2(248,768),Vector2(300,54)),true)
+	var at := size/2 - Vector2(557,383)
+	_panel(Rect2(at,Vector2(1114,766)),true)
+	_heading("How to play",at+Vector2(557,62))
+	_tabs(at+Vector2(99,112))
+	var left := at+Vector2(52,220)
+	var right := at+Vector2(580,220)
+	match guide:
+		0:
+			for i in 3:
+				_lesson(i,Rect2(at+Vector2(52+342*i,195),Vector2(326,440)))
+		1:
+			_reference(left,"Point and send",[
+				["1   Send one","Send one spirit from home"],
+				["2   Send half","Half the ready spirits, rounded up"],
+				["3   Send all","Everyone ready at home"],
+				["4   All in","Everyone, including ring guards"],
+				["R   Regroup","Leave one guard per occupied ring"],
+				["C   Rally","New spirits go here. Aim home to reset."],
+				["X   Retreat","Return now and reset rally"],
+				["Split forces","Press 2, then 3 at a second target"]])
+			_reference(right,"On the map",[
+				["Keyboard","Point and press a command key."],
+				["Targets","Use the field or the minimap."],
+				["Mouse","Click a command, then a destination."],
+				["Combat","Fight on the way unless retreating."],
+				["WASD / Space","Pan / return to your sanctuary"],
+				["Minimap","Drag to pan. Hover for details."],
+				["Esc","Cancel a command or pause / resume"],
+				["F11","Toggle fullscreen"]])
+		2:
+			_reference(left,"Gold and upgrades",[
+				["Income","1 gold/s from your sanctuary"],
+				["First four rings","+0.5, 0.4, 0.3 and 0.2 gold/s"],
+				["Contested","Pays nobody until one army remains"],
+				["Stone damage","Share 30 gold per sanctuary"],
+				["Price","6 gold, then +1 every five levels"],
+				["Click / Alt + 1–6","Buy a level or override auto-buy"],
+				["Shift + click","Buy up to five levels in Manual"],
+				["Auto-buy","Choose a cycle or create a custom one"]])
+			_reference(right,"On the battlefield",[
+				["Shields","Candles recharge after 15s of peace"],
+				["Stone","Lost health never recovers"],
+				["Spawn speed","Slows above 150, stops at 200"],
+				["Upgrade gains","Diminish after 60 levels per stat"],
+				["Lakes / ridges","Block movement and sight"],
+				["Raid timers","Estimate arrival before any fights"],
+				["Rival diamonds","Dots show 1–8, 9–16 or 17+ guards"],
+				["Ring markers","A check is yours. Swords mean a fight."]])
+	_button("back","Back",Rect2(at+Vector2(407,668),Vector2(300,58)),true)
 
-func _clock() -> String:
-	return "%02d:%02d" % [int(game.elapsed) / 60, int(game.elapsed) % 60]
-
-func _hud() -> void:
-	var h := game.houses[0]
-	var bottom := size.y - 20
-	_panel(Rect2(20,18,908,66))
-	_text("◆  %d gold" % h.whole_gold(),Vector2(42,59),22,GOLD)
-	_text("+%.1f/s" % h.income(),Vector2(203,59),20,GOLD)
-	var speed := h.spawn_multiplier()
-	if speed < 1.0:
-		_text("%d / %d spirits" % [h.army.size(), House.ARMY_LIMIT],Vector2(291,48),20)
-		var status := "Spawning paused" if speed == 0.0 else "Spawn speed %d%%" % roundi(100 * speed)
-		_text(status,Vector2(291,69),16,GOLD)
-	else:
-		_text("%d spirits" % h.army.size(),Vector2(291,59),20)
-	_text("%d standing" % game.remaining,Vector2(473,59),20)
-	var total := h.total_levels()
-	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(640,59),20)
-	_text(_clock(),Vector2(830,59),21,GOLD)
-	_button("pause","Pause   Esc",Rect2(size.x-156,18,136,54))
-	minimap = Rect2(26, size.y - 212, 258, 186)
-	atlas.draw(board, minimap)
-	_incoming()
-	var shield := h.shield_status()
-	var extra := 24 if shield else 0
-	_panel(Rect2(20, bottom - 245 - extra, 270, 42 + extra))
-	_text("Stone %d   ·   Shield %d" % [ceili(h.hp),ceili(h.shield)], Vector2(20,bottom-217), 17, LIGHT,270)
-	if shield:
-		_text(shield, Vector2(20,bottom-242), 17, GOLD,270)
-	var right := size.x - 20
-	_button("home","Home   Space",Rect2(464,bottom-148,150,42))
-	_button("help","Controls",Rect2(624,bottom-148,146,42))
-	var amount := House.BATCH if h.build == Build.MANUAL and Input.is_key_pressed(KEY_SHIFT) else 1
-	_orders(h, bottom, amount)
-	_upgrades(h, bottom, right, amount)
-	if game.elapsed < expires:
-		var x := minf(size.x/2-240, size.x-990) if game.incoming.size() > 2 else size.x/2-240
-		_panel(Rect2(x,105,480,48))
-		_text(notice,Vector2(x,136),19,GOLD,480)
-
-func _orders(h: House, bottom: float, amount: int) -> void:
-	var left := 304.0
-	var width := 466.0
-	var available := game.forces()
-	var x := left
-	# Reserve space for three-digit counts on the five dispatch buttons.
-	var gap := 8
-	var base_width := (size.x - 20 - left - gap * (COMMANDS.size() - 1) - 42 * SEND.size()) / COMMANDS.size()
-	for id in COMMANDS:
-		var label: String = COMMANDS[id][0]
-		var button_width := base_width
-		if id in SEND:
-			label += "  ·  %d" % available.group(SEND[id]).size()
-			button_width += 42
-		_button(id, label, Rect2(x, bottom-198, button_width, 42), pending == id, 16, id)
-		x += button_width + gap
-	_panel(Rect2(left, bottom-148, 150, 42))
-	_text("%d ready at home" % available.home.size(), Vector2(left, bottom-121), 15, GOLD, 150)
-	var title := "Point and press a key"
-	var hint := "Or click a command, then click the map"
-	if pending != "":
-		title = COMMANDS[pending][0] + "   ·   Click a destination"
-		hint = "Esc or click the command again to cancel"
-	elif hovered in COMMANDS:
-		title = hovered + "   " + COMMANDS[hovered][0]
-		hint = COMMANDS[hovered][1]
-	if hovered.begins_with("buy"):
-		var stat := int(hovered.right(1))
-		var count := maxi(1, h.affordable(stat, amount))
-		title = "%s   %s  →  %s" % [House.STATS[stat], _bonus(h, stat), _bonus(h, stat, count)]
-		hint = "Shift + click buys up to %d levels" % House.BATCH
-		if h.build != Build.MANUAL:
-			hint = "Click to cancel the one-off" if h.one_off == stat else "Click to buy this next, then resume the build"
-		elif count > 1:
-			hint = "Buy %d levels for %d gold" % [count, h.cost(stat, count)]
-	elif hovered.begins_with("build"):
-		var choice := int(hovered.right(1))
-		title = "Auto-buy   ·   " + Build.keys()[choice].capitalize()
-		if choice == Build.MANUAL:
-			hint = "Stop auto-buy and keep all purchased levels"
-		elif choice == Build.CUSTOM:
-			hint = "Choose any upgrades and their order"
-		elif choice == Build.BALANCED:
-			hint = "Buy all six in order, from left to right"
-		else:
-			var names := PackedStringArray()
-			for stat in House.PRESETS[choice]:
-				names.append(House.STATS[stat])
-			hint = " → ".join(names)
-	elif atlas.hint != "":
-		hint = atlas.hint
-	_panel(Rect2(left, bottom-100, width, 100))
-	_text(title, Vector2(left, bottom-69), 19, LIGHT, width)
-	_text(hint, Vector2(left, bottom-43), 17, MUTED, width)
-	var status := "Auto-buy off   ·   Pick a build to spend your gold"
-	if h.build != Build.MANUAL:
-		var next := h.next_stat()
-		status = "%s   ·   %s %s   ◆ %d" % [Build.keys()[h.build].capitalize(), "One-off" if h.one_off >= 0 else "Next", House.STATS[next], h.price(next)]
-	_text(status, Vector2(left, bottom-15), 16, GOLD, width)
-
-func _bonus(h: House, stat: int, extra := 0) -> String:
-	var value := h.bonus(stat, extra)
-	if stat == Stat.REGEN:
-		return "%.2f HP/s" % value
-	return "%.2f%%" % (100 * value)
-
-func _upgrades(h: House, bottom: float, right: float, amount: int) -> void:
-	var upcoming := h.next_stat()
+func _custom_build() -> void:
+	var at := size/2-Vector2(416,304)
+	_panel(Rect2(at,Vector2(832,608)),true)
+	_heading("Custom build",at+Vector2(416,68))
+	_text("Pick upgrades in order. Click again to remove one.",at+Vector2(416,125),19,MUTED)
 	for i in House.STATS.size():
-		var count := h.affordable(i, amount)
-		var box := Rect2(right - 636 + 107 * i, bottom-148,101,100)
-		var id := "buy" + str(i)
+		var box := Rect2(at+Vector2(52+246*(i%3),166+132*(i/3)),Vector2(236,120))
+		var slot := picks.find(i)
+		var id := "pick"+str(i)
 		buttons[id] = box
-		var active := i in h.priorities
-		var next := i == upcoming
-		_panel(box, Color("443428") if hovered == id or active else DARK, GOLD if count or next else Color("886f56"))
-		_text("Regen" if i == Stat.REGEN else House.STATS[i], box.position+Vector2(0,23), 16, LIGHT, box.size.x)
-		_text("Alt + %d" % (i + 1), box.position+Vector2(0,43), 15, MUTED, box.size.x)
-		_text(_bonus(h, i), box.position+Vector2(0,66), 16, GOLD, box.size.x)
-		var cost := "Lv %d    ◆ %d" % [h.levels[i], h.cost(i, maxi(1, count))]
-		_text(cost, box.position+Vector2(0,87), 15, GOLD if count or next else MUTED, box.size.x)
-	for i in Build.size():
-		_button("build" + str(i), Build.keys()[i].capitalize(), Rect2(right-636+80*i, bottom-40,76,40), h.build == i, 14)
-
-func _incoming() -> void:
-	var y := 18
-	for team in game.incoming:
-		var wave := game.incoming[team]
-		var color: Color = Battlefield.PALETTE[team]
-		var at := Vector2(size.x - 496, y)
-		_panel(Rect2(at, Vector2(326, 46)), Color("38191af5"), Color("f9916b"))
-		draw_circle(at + Vector2(19,23), 6, color)
-		var status := "at home" if wave.eta <= 0 else "incoming in ~%ds" % ceili(wave.eta)
-		_text("Rival %d   ·   %d %s" % [team + 1, wave.count, status], at + Vector2(33,29), 17)
-		y += 52
+		_plate(box,Color("624730") if slot>=0 else TILE,INK,GOLD if hovered==id or slot>=0 else LINE)
+		_icon(i,box.get_center()-Vector2(0,18),42,ACCENTS[i])
+		_text(House.STATS[i],box.get_center()+Vector2(0,30),20)
+		if slot>=0:
+			var p := box.position+Vector2(27,27)
+			draw_circle(p,15,GOLD,true,-1,true)
+			_text(str(slot+1),p,18,INK,bold)
+	_text("Auto-buy spends available gold and repeats this order.",at+Vector2(416,463),18,GOLD)
+	_button("cancel_build","Cancel",Rect2(at+Vector2(52,504),Vector2(354,60)))
+	var apply := Rect2(at+Vector2(426,504),Vector2(354,60))
+	if picks.is_empty():
+		_plate(apply,INK,INK,LINE)
+		_text("Pick at least one",apply.get_center(),18,MUTED)
+	else:
+		_button("apply_build","Apply",apply,true)

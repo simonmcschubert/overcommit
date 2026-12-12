@@ -2,7 +2,7 @@
 
 An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. The last sanctuary standing wins.
 
-![Red spirits defend a gold ring while one takes the short route to the rival sanctuary](docs/battle.png)
+![Red spirits contest a gold ring while a second group takes the short route to a rival sanctuary](docs/battle.png)
 
 ## Play
 
@@ -16,6 +16,8 @@ tar -xzf Overcommit-linux-x86_64.tar.gz
 Open **Overcommit** in the desktop launcher. The installer copies the executable and icon into `$XDG_DATA_HOME/overcommit` and creates `applications/overcommit.desktop` under the same data root. The default root is `~/.local/share`. No administrator access, game engine installation or network connection is needed to play. For a portable session, run `./Overcommit/overcommit` directly.
 
 Choose **Settings → Update and restart** to get a newer build in one click. The game checks for updates only when asked. It downloads, verifies and installs the new version, then restarts with your settings and statistics intact. During a match, **Update after battle** downloads now and waits for you to return to the main menu before restarting.
+
+Open **How to play** for a short illustrated guide. During a battle, **Controls** pauses the game and opens the command reference.
 
 ## Choose your army
 
@@ -66,7 +68,7 @@ The red bell marks home, the flag marks your rally point and the white corners s
 
 Gold rings are free to claim. A colored ring belongs to that army, a check marks yours and crossed swords mean the ring is contested. Hover over a ring to see its income.
 
-Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list each rival's force and estimated arrival time, including movement speed and planned detours. Fighting can delay arrival.
+Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list incoming forces in order of estimated arrival. Each estimate accounts for speed and planned detours. Fighting can delay arrival.
 
 Spirits avoid cliffs and deep water. All other ground has equal movement speed. Unless retreating, spirits spot enemies up to **8.25 map units** away along a clear line, enough to cover a gold ring or a mountain pass. They close to melee range to strike. After chasing for 6 units without landing a hit, they briefly return to their orders.
 
@@ -118,4 +120,4 @@ The balance run plays five sets of seeded 8, 10 and 12 player bot matches, repor
 
 On each push to `main`, GitHub Actions stamps the workflow run number into the game, builds the archive and runs the tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) with the same build number in the asset label. The Linux updater checks the archive against GitHub’s size and SHA-256 digest, extracts just the executable with `tar` and replaces it in place. The game folder must be writable and support hard links. The previous executable is restored if the new build fails to start.
 
-Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, and `game/interface.gd` owns the menus, HUD and settings.
+Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, `game/battle_hud.gd` draws the battle controls, and `game/interface.gd` owns menus and settings. Both use the drawing helpers in `game/game_canvas.gd`. The terrain mesh renders once to a texture so panning only changes the visible region.
