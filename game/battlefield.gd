@@ -13,6 +13,7 @@ const POOL := preload("res://art/pool.png")
 const SCRUB := preload("res://art/heather.png")
 const RUIN := preload("res://art/ruin.png")
 const CANDLE := Color("ffe596")
+const MOVE_COLOR := Color("86f7f6")
 const SHADE := Color(0.08, 0.045, 0.04, 0.48)
 var game: Battle
 var ground: Terrain
@@ -23,6 +24,8 @@ var units := Node2D.new()
 var details := Node2D.new()
 var spirits := {}
 var flashes := []
+var command := Battle.Order.ADVANCE
+var last_command := Battle.Order.ATTACK_MOVE
 var order_at := Vector2.ZERO
 var order_time := -1.0
 var heather: Array[Vector2] = []
@@ -182,6 +185,8 @@ func _paint_details() -> void:
 	if me.rally != me.home:
 		var p := pos(me.rally)
 		details.draw_line(p, p + Vector2.UP * 38, Color.WHITE, 2.0)
-		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], PALETTE[0])
+		var flag: Color = MOVE_COLOR if me.rally_order == Battle.Order.MOVE_ONLY else PALETTE[0]
+		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], flag)
 	if game.elapsed - order_time < 0.7:
-		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, CANDLE, 2.5, true)
+		var ring := MOVE_COLOR if last_command == Battle.Order.MOVE_ONLY else CANDLE
+		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, ring, 2.5, true)

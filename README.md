@@ -24,16 +24,23 @@ Every army starts with five identical spirits. Before upgrades, you gain 12 spir
 - **WASD** pans. **Space** returns to the red hand.
 - **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **1–3** selects it.
 - **Alt + 1–5** buys one level of the corresponding upgrade, from left to right.
-- **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. **Right click** does the same after briefly breaking contact.
+- **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
 - **R** moves selected spirits to the pointer without fighting until they arrive.
+- The **Advance**, **Attack-move** and **Move only** buttons change the order for right clicks. **Shift + right click** moves without fighting for one order.
 - **X** recalls every spirit to defend home and resets the rally point.
-- Select the red hand and right click to set a rally point for future spirits. By default they defend home.
+- Select the red hand and right click to set a rally point for future spirits. New spirits fight on the way unless the rally was set with Move only. By default they defend home.
 - On the minimap, left click or drag to pan. Use **E**, **R** or right click to give orders. All teams can see the whole battlefield.
 - **Esc** pauses. **F11** toggles fullscreen.
 
 Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The candle ring shows the shield, which starts recharging after 15 seconds without damage. Lost stone stays lost.
 
-Earn one gold per second and two per defeated spirit. Dealing permanent damage earns a proportional share of 20 gold per sanctuary. Attack rate, health, spawning, movement and critical hits each have three upgrade levels. Upgrades reset each match. Godot stores only settings and lifetime statistics as game progress in `user://settings.cfg`.
+## Upgrades
+
+Earn one gold per second and two per defeated spirit. Dealing permanent damage earns a proportional share of 20 gold per sanctuary. Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
+
+Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels keep the same price and give progressively smaller gains. There is no level cap.
+
+For example, 100 levels can fund 50 health and 50 spawn rate for a large, durable army, 50 attack rate and 50 critical chance for burst damage, or 20 levels in every stat. All upgrades reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
 
 ## Development
 
@@ -46,6 +53,6 @@ godot --headless --script tests/balance.gd -- 5
 godot
 ```
 
-The balance run plays five sets of seeded 8, 10 and 12 player bot matches, reporting any unfinished after 15 simulated minutes. To export, install the matching Linux x86-64 release template and run `./linux/build.sh`. Set `GODOT` to override the editor executable. The archive is written under `build/`.
+The balance run plays five sets of seeded 8, 10 and 12 player bot matches, reporting levels at eight minutes, winning builds, match lengths and any unfinished after 15 simulated minutes. To export, install the matching Linux x86-64 release template and run `./linux/build.sh`. Set `GODOT` to override the editor executable. The archive is written under `build/`.
 
 Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, and `game/interface.gd` owns the menus, minimap and settings.

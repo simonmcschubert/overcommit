@@ -116,7 +116,7 @@ func _key(event: InputEventKey) -> void:
 							board.selected.append(unit)
 					ui.flash("Group %d   ·   %d spirits" % [slot+1,board.selected.size()])
 
-func _action(id: String) -> void:
+func _action(id: String, shift := false) -> void:
 	match id:
 		"primary":
 			if ui.mode == Mode.PAUSE:
@@ -151,6 +151,12 @@ func _action(id: String) -> void:
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 			ui.save()
+		"advance":
+			board.command = Battle.Order.ADVANCE
+		"attack_move":
+			board.command = Battle.Order.ATTACK_MOVE
+		"move_only":
+			board.command = Battle.Order.MOVE_ONLY
 		"all":
 			board.base_selected = false
 			board.selected.assign(game.houses[0].army)
@@ -163,9 +169,11 @@ func _action(id: String) -> void:
 		_:
 			if id.begins_with("buy"):
 				var stat := int(id.right(1))
-				if game.houses[0].buy(stat):
+				var h := game.houses[0]
+				if h.buy(stat, House.BATCH if shift else 1):
 					bells.play(784)
-					ui.flash(House.EFFECTS[stat])
+				else:
+					ui.flash("Need %d gold for an upgrade" % House.PRICE, 1.2)
 	if ui.mode != Mode.PLAY:
 		panning = false
 		ui.dragging = false
@@ -179,7 +187,7 @@ func _map_point(pixel: Vector2) -> Vector2:
 func _mouse(event: InputEventMouseButton) -> void:
 	var p := event.position
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and ui.mode == Mode.PLAY:
-		_command(p, Battle.Order.ADVANCE)
+		_command(p, Battle.Order.MOVE_ONLY if event.shift_pressed else board.command, true)
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -191,7 +199,7 @@ func _mouse(event: InputEventMouseButton) -> void:
 		return
 	var button := ui.hit(p)
 	if button != "":
-		_action(button)
+		_action(button, event.shift_pressed)
 		return
 	if ui.mode != Mode.PLAY:
 		return
@@ -222,7 +230,7 @@ func _select(pixel: Vector2) -> void:
 	if board.selected.is_empty():
 		board.base_selected = board.on_hand(me,pixel)
 
-func _command(pixel: Vector2, mode: Battle.Order) -> void:
+func _command(pixel: Vector2, mode: Battle.Order, right_click := false) -> void:
 	if ui.hit(pixel) != "":
 		return
 	var mini := ui.minimap.has_point(pixel)
@@ -234,14 +242,16 @@ func _command(pixel: Vector2, mode: Battle.Order) -> void:
 				break
 	var me := game.houses[0]
 	at = game.field.open_point(at)
-	if board.base_selected and mode == Battle.Order.ADVANCE:
+	if board.base_selected and right_click:
 		me.rally = me.home if at.distance_to(me.home) < 3.5 else at
+		me.rally_order = mode if me.rally != me.home and mode == Battle.Order.MOVE_ONLY else Battle.Order.ATTACK_MOVE
 		ui.flash("Rally at home" if me.rally == me.home else "Rally point set")
 	elif not board.selected.is_empty():
 		game.order(board.selected, at, mode)
 	else:
-		ui.flash("Select spirits or the home sanctuary first" if mode == Battle.Order.ADVANCE else "Select spirits first")
+		ui.flash("Select spirits or the home sanctuary first" if right_click else "Select spirits first")
 		return
+	board.last_command = mode
 	board.order_at = at
 	board.order_time = game.elapsed
 	bells.play(524,-20)

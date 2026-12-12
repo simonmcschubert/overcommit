@@ -5,9 +5,12 @@ const MAX_HP := 960.0
 const MAX_SHIELD := 480.0
 const LIMIT := 50
 const SPIRITS_PER_MINUTE := 12
-const COSTS := [40, 80, 140]
-const STATS := ["Attack rate", "Vitality", "Spawning", "Travel speed", "Critical hits"]
-const EFFECTS := ["10% faster attacks", "15% more health", "10% faster production", "10% faster movement", "+5 points of critical chance"]
+const PRICE := 6
+const BATCH := 5
+enum Stat { ATTACK, HEALTH, SPAWN, MOVE, CRIT }
+const STATS := ["Attack rate", "Health", "Spawn rate", "Move speed", "Crit chance"]
+const PER_LEVEL := [0.010, 0.013, 0.009, 0.011, 0.010]
+const FULL_VALUE_LEVELS := 60
 
 var id: int
 var home: Vector2
@@ -18,6 +21,7 @@ var gold := 0.0
 var base_spawn_rate := SPIRITS_PER_MINUTE
 var spawn := 0.0
 var rally: Vector2
+var rally_order := Battle.Order.ATTACK_MOVE
 var levels: Array[int] = [0, 0, 0, 0, 0]
 var army: Array[Spirit] = []
 var kills := 0
@@ -33,22 +37,44 @@ func _init(index: int, origin: Vector2) -> void:
 	home = origin
 	rally = home
 
+func bonus(stat: int, extra := 0) -> float:
+	var rank := levels[stat] + extra
+	if rank <= FULL_VALUE_LEVELS:
+		return PER_LEVEL[stat] * rank
+	# Later levels approach 100 levels' worth of bonuses without capping purchases.
+	var excess := rank - FULL_VALUE_LEVELS
+	var remaining := 100.0 - FULL_VALUE_LEVELS
+	return PER_LEVEL[stat] * (FULL_VALUE_LEVELS + remaining * excess / (remaining + excess))
+
 func vitality() -> float:
-	return 60.0 * (1.0 + 0.15 * levels[1])
+	return 60.0 * (1.0 + bonus(Stat.HEALTH))
 
 func interval() -> float:
-	return 60.0 / base_spawn_rate / (1.0 + 0.10 * levels[2])
+	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN))
 
-func price(stat: int) -> int:
-	return COSTS[levels[stat]] if levels[stat] < COSTS.size() else -1
+func total_levels() -> int:
+	var total := 0
+	for level in levels:
+		total += level
+	return total
 
-func buy(stat: int) -> bool:
-	var cost := price(stat)
-	if hp <= 0 or cost < 0 or gold < cost:
+func whole_gold() -> int:
+	# Round off simulation error at whole gold boundaries.
+	return floori(gold + 0.000001)
+
+func affordable(amount: int) -> int:
+	return mini(amount, whole_gold() / PRICE)
+
+func buy(stat: int, amount := 1) -> bool:
+	var count := affordable(amount)
+	if hp <= 0 or count <= 0:
 		return false
-	gold -= cost
-	levels[stat] += 1
-	if stat == 1:
+	var old_health := vitality()
+	gold = maxf(0.0, gold - count * PRICE)
+	levels[stat] += count
+	if stat == Stat.HEALTH:
+		var gained := vitality() - old_health
 		for unit in army:
-			unit.hp += 9.0
+			if unit.hp > 0:
+				unit.hp += gained
 	return true

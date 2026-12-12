@@ -18,6 +18,15 @@ const SPEED := 2.5
 const MAX_SIEGE := 8
 const STONE_DAMAGE := 0.30
 const BIN := 6.0
+const Stat = House.Stat
+# Repeating shopping lists give rivals different builds at the same budget.
+const BUILDS := [
+	[Stat.SPAWN, Stat.ATTACK, Stat.HEALTH, Stat.CRIT, Stat.MOVE],
+	[Stat.HEALTH, Stat.SPAWN],
+	[Stat.SPAWN, Stat.MOVE, Stat.ATTACK],
+	[Stat.ATTACK, Stat.CRIT],
+	[Stat.SPAWN],
+]
 
 var rng := RandomNumberGenerator.new()
 var field: Field
@@ -51,7 +60,7 @@ func _spawn(h: House) -> void:
 	unit.face = 1.0 if at.x < Field.SIZE.x / 2 else -1.0
 	h.army.append(unit)
 	if h.rally != h.home:
-		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, Order.ATTACK_MOVE)
+		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, h.rally_order)
 
 func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
 	u.destination = field.open_point(goal)
@@ -59,6 +68,7 @@ func _order(u: Spirit, goal: Vector2, mode: Order) -> void:
 	u.rejoin = false
 	u.move_only = mode == Order.MOVE_ONLY or mode == Order.RETREAT
 	u.disengage = 1.65 if mode == Order.ADVANCE else 0.0
+	u.chase_delay = 0.0
 
 func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 	var i := 0
@@ -72,6 +82,7 @@ func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 func recall_all(h: House) -> void:
 	# Leave future reinforcements at home as well.
 	h.rally = h.home
+	h.rally_order = Order.ATTACK_MOVE
 	order(h.army, h.home, Order.RETREAT)
 
 func _economy(h: House) -> void:
@@ -120,7 +131,8 @@ func _act(u: Spirit, h: House) -> void:
 	if u.cooldown > 0:
 		u.cooldown -= DT
 	u.disengage -= DT
-	var step := SPEED * (1.0 + 0.1 * h.levels[3]) * DT
+	u.chase_delay -= DT
+	var step := SPEED * (1.0 + h.bonus(Stat.MOVE)) * DT
 	if u.move_only or u.disengage > 0:
 		_advance(u, step)
 		return
@@ -155,12 +167,14 @@ func _act(u: Spirit, h: House) -> void:
 
 	if closest and best > REACH * REACH:
 		# A retreating scout cannot pull a group across the map indefinitely.
-		if not u.rejoin:
-			u.pursuit_origin = u.pos
-		elif u.pos.distance_to(u.pursuit_origin) >= SIGHT:
-			u.disengage = 1.65
+		# Only pause pursuit. An enemy in striking range always takes priority.
+		if u.rejoin and u.pos.distance_to(u.pursuit_origin) >= SIGHT:
+			u.chase_delay = 1.65
+		if u.chase_delay > 0:
 			_advance(u, step)
 			return
+		if not u.rejoin:
+			u.pursuit_origin = u.pos
 		u.pos = u.pos.move_toward(closest.pos, step)
 		u.rejoin = true
 		u.face = 1 if closest.pos.x >= u.pos.x else -1
@@ -172,9 +186,9 @@ func _act(u: Spirit, h: House) -> void:
 			objective.attackers += 1
 			can_hit = objective.attackers <= MAX_SIEGE
 		if u.cooldown <= 0.00001 and can_hit:
-			var critical := rng.randf() < h.levels[4] * 0.05
+			var critical := rng.randf() < h.bonus(Stat.CRIT)
 			var damage := 20.0 if critical else 10.0
-			u.cooldown += 1.0 / (1.0 + 0.1 * h.levels[0])
+			u.cooldown += 1.0 / (1.0 + h.bonus(Stat.ATTACK))
 			u.cooldown = maxf(u.cooldown, 0.1)
 			struck.emit(u.pos, to, h.id, critical)
 			if closest:
@@ -228,11 +242,9 @@ func tick() -> void:
 
 func _bot(h: House) -> void:
 	var style := h.id % 4
-	var upgrades := [[2, 0, 1, 4, 3], [1, 2, 0, 3, 4], [3, 0, 2, 1, 4], [0, 4, 1, 2, 3]]
-	for stat in upgrades[style]:
-		if h.levels[stat] == h.levels.min():
-			h.buy(stat)
-			break
+	var build: Array = BUILDS[h.id % BUILDS.size()]
+	while h.affordable(1) > 0:
+		h.buy(build[h.total_levels() % build.size()])
 	var pressure := 0
 	var target := -1
 	var best := INF
@@ -287,6 +299,8 @@ func _bot(h: House) -> void:
 			reserve -= 1
 		elif u.waypoints.is_empty() and u.pos.distance_to(houses[h.raid].home) > 6:
 			group.append(u)
-	if group.size() >= 3:
-		order(group, houses[h.raid].home)
-	h.next_wave = elapsed + 10
+	# Late reinforcements can cancel each other out indefinitely in small waves.
+	var wave := 10 + 2 * style if elapsed > 420 else 3
+	if group.size() >= wave:
+		order(group, houses[h.raid].home, Order.ATTACK_MOVE)
+		h.next_wave = elapsed + 10

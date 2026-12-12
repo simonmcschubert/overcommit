@@ -10,14 +10,15 @@ const COVER := preload("res://art/moor.png")
 const SHORTCUTS := [
 	["W A S D   /   Space", "Pan the battlefield  /  center on home"],
 	["Left click   /   Drag", "Select one spirit or draw a box around a group"],
-	["Q", "Select all spirits"],
+	["Q   /   X", "Select all  /  retreat everyone and reset rally"],
 	["E", "Move to the pointer, fighting along the way"],
 	["R", "Move to the pointer without stopping to fight"],
-	["X", "Retreat all to defend home and reset rally"],
-	["Right click", "Break contact, then fight along the way"],
+	["Right click", "Use the highlighted order. Advance breaks contact first."],
+	["Shift + right click", "Move without fighting for this order only"],
 	["Ctrl + 1–3   /   1–3", "Save a group  /  recall a saved selection"],
 	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
-	["Select the hand", "Right click to send new spirits to a rally point"],
+	["Click an upgrade", "Buy one level. Shift + click buys up to five."],
+	["Select the hand", "Right click to set a rally point for new spirits"],
 	["Minimap", "Left click to pan  /  E, R or right click to order"],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
@@ -34,7 +35,6 @@ var difficulty: int = Battle.Difficulty.NORMAL:
 		difficulty = clampi(value, Battle.Difficulty.VERY_EASY, Battle.Difficulty.VERY_HARD)
 var sound := true
 var buttons := {}
-var hints := {}
 var notice := ""
 var expires := 0.0
 var minimap := Rect2()
@@ -94,9 +94,8 @@ func _panel(rect: Rect2, fill := DARK, border := Color("947548")) -> void:
 	draw_rect(rect, border, false, 1.4)
 	draw_rect(rect.grow(-4), Color(border, 0.27), false, 1)
 
-func _button(id: String, title: String, rect: Rect2, hot := false, description := "") -> void:
+func _button(id: String, title: String, rect: Rect2, hot := false) -> void:
 	buttons[id] = rect
-	hints[id] = description
 	var fill := Color("d7ac61") if hot else DARK
 	if hovered == id:
 		fill = fill.lightened(0.13)
@@ -105,12 +104,10 @@ func _button(id: String, title: String, rect: Rect2, hot := false, description :
 
 func _draw() -> void:
 	buttons.clear()
-	hints.clear()
 	if game and mode != Mode.TITLE:
 		_hud()
 	if mode != Mode.PLAY:
 		buttons.clear()
-		hints.clear()
 		if not game:
 			var ratio := maxf(size.x / COVER.get_width(), size.y / COVER.get_height())
 			var extent := COVER.get_size() * ratio
@@ -171,12 +168,13 @@ func _help() -> void:
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
 	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46,159 + 360.0 * i / SHORTCUTS.size())
+		var p := corner + Vector2(46,147 + 372.0 * i / SHORTCUTS.size())
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
-	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,546),18,MUTED)
-	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,576),18,MUTED)
-	_text("Earn gold over time, for kills and for damaging stone.",corner + Vector2(46,606),18,MUTED)
+	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,528),18,MUTED)
+	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,557),18,MUTED)
+	_text("Earn gold over time, for kills and for damaging stone. Each level costs %d gold." % House.PRICE,corner + Vector2(46,586),18,MUTED)
+	_text("Each stat gives full gains through level %d, then smaller gains." % House.FULL_VALUE_LEVELS,corner + Vector2(46,615),18,MUTED)
 	_button("back","Back",Rect2(corner + Vector2(248,648),Vector2(300,54)),true)
 
 func _clock() -> String:
@@ -185,11 +183,13 @@ func _clock() -> String:
 func _hud() -> void:
 	var h := game.houses[0]
 	var bottom := size.y - 20
-	_panel(Rect2(20,18,642,66))
-	_text("◆  %d gold" % int(h.gold),Vector2(42,59),22,GOLD)
+	_panel(Rect2(20,18,820,66))
+	_text("◆  %d gold" % h.whole_gold(),Vector2(42,59),22,GOLD)
 	_text("%d / 50 spirits" % h.army.size(),Vector2(203,59),20)
 	_text("%d standing" % game.remaining,Vector2(385,59),20)
-	_text(_clock(),Vector2(566,59),21,GOLD)
+	var total := h.total_levels()
+	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(552,59),20)
+	_text(_clock(),Vector2(742,59),21,GOLD)
 	_button("pause","Pause   Esc",Rect2(size.x-156,18,136,54))
 	_map()
 	_panel(Rect2(20, bottom - 245, 270, 42))
@@ -199,35 +199,63 @@ func _hud() -> void:
 	_button("home","Home   Space",Rect2(right-511,bottom-158,164,48))
 	_button("recall","Retreat   X",Rect2(right-338,bottom-158,164,48))
 	_button("help","Controls",Rect2(right-165,bottom-158,165,48))
-	for i in 5:
-		var price := h.price(i)
-		var box := Rect2(right - 636 + 129 * i, bottom-100,120,100)
-		var id := "buy" + str(i)
-		var available := price > 0 and h.gold >= price
-		buttons[id] = box
-		hints[id] = House.EFFECTS[i] + " per level"
-		_panel(box, Color("443428") if hovered == id else DARK, GOLD if available else Color("886f56"))
-		_text(House.STATS[i],box.position+Vector2(0,25),17,LIGHT,120)
-		_text("Alt + %d" % (i + 1),box.position+Vector2(0,46),15,MUTED,120)
-		for j in 3:
-			draw_rect(Rect2(box.position + Vector2(23+26*j,56),Vector2(22,5)), GOLD if h.levels[i]>j else Color("655343"))
-		_text(("◆ %d" % price) if price > 0 else "MAX",box.position+Vector2(0,86),19,GOLD if available else MUTED,120)
-	var selection := "Select the hand to set a rally point"
-	if board.base_selected:
-		selection = "Right click to rally new spirits"
-	elif not board.selected.is_empty():
-		selection = "%d selected   ·   E attack-move   ·   R move" % board.selected.size()
-	if hints.get(hovered,"") != "":
-		selection = hints[hovered]
-	_panel(Rect2(304,bottom-52,380,52))
-	_text(selection,Vector2(304,bottom-19),18,LIGHT,380)
+	var count := h.affordable(House.BATCH if Input.is_key_pressed(KEY_SHIFT) else 1)
+	_orders(h, bottom, count)
+	_upgrades(h, bottom, right, count)
 	if game.elapsed < expires:
-		_panel(Rect2(size.x/2-210,105,420,48))
-		_text(notice,Vector2(size.x/2-210,136),19,GOLD,420)
+		_panel(Rect2(size.x/2-240,105,480,48))
+		_text(notice,Vector2(size.x/2-240,136),19,GOLD,480)
 	if dragging:
 		var r := Rect2(origin,get_local_mouse_position()-origin).abs()
 		draw_rect(r, Color(1,0.9,0.5,0.16))
 		draw_rect(r, GOLD, false,1.8)
+
+func _orders(h: House, bottom: float, count: int) -> void:
+	var left := 304.0
+	var width := 466.0
+	_button("advance", "Advance", Rect2(left, bottom-158, 136, 48), board.command == Battle.Order.ADVANCE)
+	_button("attack_move", "Attack-move", Rect2(left+146, bottom-158, 164, 48), board.command == Battle.Order.ATTACK_MOVE)
+	_button("move_only", "Move only", Rect2(left+320, bottom-158, 146, 48), board.command == Battle.Order.MOVE_ONLY)
+	var title := "Select spirits or the red hand"
+	var hint := "Shift + right click to move without fighting"
+	if board.base_selected:
+		title = "Right click to rally new spirits"
+		if h.rally == h.home:
+			hint = "New spirits defend home"
+		else:
+			hint = "Rally order   ·   " + ("Move only" if h.rally_order == Battle.Order.MOVE_ONLY else "Attack-move")
+	elif not board.selected.is_empty():
+		title = "%d selected   ·   Right click to order" % board.selected.size()
+		hint = "E attack-move   ·   R move only   ·   X retreat"
+	if hovered.begins_with("buy"):
+		var stat := int(hovered.right(1))
+		var after := h.bonus(stat, maxi(1, count))
+		title = "%s    %.2f%%  →  %.2f%%" % [House.STATS[stat], 100*h.bonus(stat), 100*after]
+		hint = "Shift + click buys up to %d levels" % House.BATCH
+		if count > 1:
+			hint = "Buy %d levels for %d gold" % [count, count*House.PRICE]
+	elif hovered == "advance":
+		hint = "Break contact briefly, then fight along the way"
+	elif hovered == "attack_move":
+		hint = "Fight nearby enemies, then continue"
+	elif hovered == "move_only":
+		hint = "Ignore combat until arrival"
+	_panel(Rect2(left, bottom-100, width, 100))
+	_text(title, Vector2(left, bottom-57), 20, LIGHT, width)
+	_text(hint, Vector2(left, bottom-24), 17, MUTED, width)
+
+func _upgrades(h: House, bottom: float, right: float, count: int) -> void:
+	for i in House.STATS.size():
+		var box := Rect2(right - 636 + 129 * i, bottom-100,120,100)
+		var id := "buy" + str(i)
+		buttons[id] = box
+		_panel(box, Color("443428") if hovered == id else DARK, GOLD if count else Color("886f56"))
+		_text(House.STATS[i], box.position+Vector2(0,23), 17, LIGHT, 120)
+		_text("Alt + %d" % (i + 1), box.position+Vector2(0,43), 15, MUTED, 120)
+		var bonus := "%.1f%%" % (100*h.bonus(i))
+		_text(bonus if i == House.Stat.CRIT else "+" + bonus, box.position+Vector2(0,66), 20, GOLD, 120)
+		var cost := "Lv %d    ◆ %d" % [h.levels[i], maxi(1, count)*House.PRICE]
+		_text(cost, box.position+Vector2(0,87), 16, GOLD if count else MUTED, 120)
 
 func _map() -> void:
 	minimap = Rect2(26,size.y-212,258,186)
