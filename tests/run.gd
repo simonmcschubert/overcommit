@@ -16,6 +16,7 @@ func _init() -> void:
 func _run() -> void:
 	_bot_count()
 	_difficulty()
+	await _settings()
 	_navigation()
 	_economy()
 	_upgrade_shortcuts()
@@ -56,6 +57,29 @@ func _difficulty() -> void:
 				main.game._economy(h)
 			check(h.army.size() == 5 + rate, "Base spirits per minute at difficulty %d" % level)
 			check(h.buy(Stat.SPAWN) and is_equal_approx(h.interval(), 60.0 / (rate * 1.009)), "Spawn bonus scales the chosen base rate")
+	main.free()
+
+func _settings() -> void:
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.bells.enabled = false
+	var event := InputEventKey.new()
+	event.pressed = true
+	for menu in [GameUI.Mode.TITLE, GameUI.Mode.PAUSE, GameUI.Mode.RESULTS]:
+		if menu == GameUI.Mode.PAUSE:
+			main.start()
+		main.ui.mode = menu
+		await process_frame
+		check(main.ui.buttons.has("settings"), "Each menu offers settings")
+		main._action("settings")
+		await process_frame
+		check(main.ui.buttons.has("update"), "Settings offers the main build download")
+		event.keycode = KEY_ENTER
+		main._input(event)
+		check(main.ui.mode == GameUI.Mode.SETTINGS, "Enter in settings keeps the game stopped")
+		event.keycode = KEY_ESCAPE
+		main._input(event)
+		check(main.ui.mode == menu, "Escape returns to the menu that opened settings")
 	main.free()
 
 func _navigation() -> void:

@@ -1,0 +1,53 @@
+name: Main Linux build
+
+on:
+  push:
+    branches: [main]
+
+concurrency: main-build
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Godot 4.5.1 and the Linux export template
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o godot.zip
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o templates.tpz
+          echo '02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  godot.zip' | sha256sum -c -
+          echo '1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  templates.tpz' | sha256sum -c -
+          unzip -q godot.zip
+          echo "GODOT=$PWD/Godot_v4.5.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          templates="$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          mkdir -p "$templates"
+          unzip -qj templates.tpz templates/linux_release.x86_64 -d "$templates"
+
+      - name: Build and test
+        run: |
+          ./linux/build.sh
+          "$GODOT" --headless --script tests/run.gd
+
+      - name: Publish the main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A rerun of an older commit must not replace the current download.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then exit 0; fi
+
+          archive=build/Overcommit-linux-x86_64.tar.gz
+          if gh release view main-build >/dev/null; then
+            gh release upload main-build "$archive" --clobber
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/main-build" -f sha="$GITHUB_SHA"
+          else
+            gh release create main-build "$archive" --target "$GITHUB_SHA" --prerelease \
+              --title "Latest main build" --notes "Extract the Linux archive and run ./Overcommit/install.sh."
+          fi

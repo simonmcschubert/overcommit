@@ -6,7 +6,7 @@ An offline real-time strategy game for Linux. Choose 1–11 rivals on the main m
 
 ## Play
 
-Download [the Linux x86-64 archive](https://github.com/simonmcschubert/overcommit/releases) and run these commands next to the download.
+Download [the latest Linux x86-64 build from main](https://github.com/simonmcschubert/overcommit/releases/download/main-build/Overcommit-linux-x86_64.tar.gz) or choose **Settings → Download update** in the game. Both use your browser, so sign in to GitHub with access to this repository first. Quit the game, then run these commands next to the download.
 
 ```sh
 tar -xzf Overcommit-linux-x86_64.tar.gz
@@ -54,5 +54,7 @@ godot
 ```
 
 The balance run plays five sets of seeded 8, 10 and 12 player bot matches, reporting levels at eight minutes, winning builds, match lengths and any unfinished after 15 simulated minutes. To export, install the matching Linux x86-64 release template and run `./linux/build.sh`. Set `GODOT` to override the editor executable. The archive is written under `build/`.
+
+On each push to `main`, GitHub Actions builds the archive and runs the game tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) used by the update button.
 
 Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, and `game/interface.gd` owns the menus, minimap and settings.
