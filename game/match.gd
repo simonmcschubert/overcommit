@@ -5,10 +5,24 @@ signal struck(at: Vector2, target: Vector2, team: int, critical: bool)
 signal fallen(team: int)
 signal warning
 
-# A normal right click briefly breaks contact. Attack-move engages immediately.
-enum Order { ADVANCE, ATTACK_MOVE, MOVE_ONLY, RETREAT }
-enum Dispatch { PUSH, HALF, SURGE, ALL_IN }
-const DISPATCH_NAMES := ["Push", "Send half", "Surge", "All in"]
+enum Order { ATTACK_MOVE, RETREAT }
+enum Dispatch { ONE, HALF, HOME, ALL_IN, REGROUP }
+
+# The command bar and the orders use the same snapshot of available spirits.
+class Forces:
+	var home: Array[Spirit] = []
+	var army: Array[Spirit] = []
+	var mobile: Array[Spirit] = []
+	var guards: Dictionary[Field.Well, Spirit] = {}
+
+	func group(kind: Dispatch) -> Array[Spirit]:
+		match kind:
+			Dispatch.ONE: return home.slice(0, 1)
+			Dispatch.HALF: return home.slice(0, ceili(home.size() / 2.0))
+			Dispatch.HOME: return home
+			Dispatch.ALL_IN: return army
+			Dispatch.REGROUP: return mobile
+		return []
 
 enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
 const BOT_SPIRITS_PER_MINUTE := [6, 9, House.SPIRITS_PER_MINUTE, 15, 18]
@@ -97,18 +111,17 @@ func _spawn(h: House) -> void:
 	unit.face = 1.0 if at.x < Field.SIZE.x / 2 else -1.0
 	h.army.append(unit)
 	if h.rally != h.home:
-		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, h.rally_order)
+		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, Order.ATTACK_MOVE)
 
 func _order(u: Spirit, goal: Vector2, mode: Order, formation: Field.Formation = null) -> void:
 	u.attacking_home = false
 	u.destination = field.open_point(goal)
 	u.waypoints = field.path(u.pos, u.destination, formation)
 	u.rejoin = false
-	u.move_only = mode == Order.MOVE_ONLY or mode == Order.RETREAT
-	u.disengage = 1.65 if mode == Order.ADVANCE else 0.0
+	u.retreating = mode == Order.RETREAT
 	u.chase_delay = 0.0
 
-func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
+func order(group: Array, target: Vector2, mode := Order.ATTACK_MOVE) -> void:
 	var i := 0
 	var formation := field.formation_for(group)
 	for u: Spirit in group:
@@ -119,37 +132,35 @@ func order(group: Array, target: Vector2, mode := Order.ADVANCE) -> void:
 		u.attacking_home = u.team != 0 and target == houses[0].home
 		i += 1
 
-func dispatch_group(kind: Dispatch, guards := {}) -> Array[Spirit]:
+func forces() -> Forces:
 	var h := houses[0]
-	var group: Array[Spirit] = []
+	var available := Forces.new()
 	for u in h.army:
 		if u.hp <= 0:
 			continue
-		if kind == Dispatch.ALL_IN:
-			group.append(u)
-			continue
-		# Include contested rings and rings beyond the income limit.
+		available.army.append(u)
+		# Keep one guard even at contested rings and rings beyond the income limit.
 		var well := field.well_at(u.pos)
-		if not well and h.at_home(u):
-			group.append(u)
-		elif well and kind == Dispatch.SURGE:
-			if guards.has(well):
-				group.append(u)
-			else:
-				guards[well] = u
-	if kind == Dispatch.HALF:
-		group.resize(ceili(group.size() / 2.0))
-	return group
+		if well and not available.guards.has(well):
+			available.guards[well] = u
+			continue
+		available.mobile.append(u)
+		# A second order from home must not redirect spirits still on their way out.
+		if not well and h.at_home(u.pos):
+			if u.waypoints.is_empty() or u.retreating or h.at_home(u.destination):
+				available.home.append(u)
+	return available
 
-func dispatch(kind: Dispatch, at: Vector2, mode: Order) -> int:
-	var guards := {}
-	var group := dispatch_group(kind, guards)
-	# A spirit crossing a ring might still have an order to leave it.
-	for well: Field.Well in guards:
-		var guard: Spirit = guards[well]
-		if not well.contains(guard.destination):
-			_order(guard, well.center, Order.ATTACK_MOVE)
-	order(group, at, mode)
+func dispatch(kind: Dispatch, at: Vector2) -> int:
+	var available := forces()
+	if kind == Dispatch.REGROUP:
+		# A spirit crossing a ring might still have an order to leave it.
+		for well in available.guards:
+			var guard := available.guards[well]
+			if not well.contains(guard.destination):
+				_order(guard, well.center, Order.ATTACK_MOVE)
+	var group := available.group(kind)
+	order(group, at)
 	return group.size()
 
 func _update_incoming() -> void:
@@ -182,7 +193,6 @@ func _update_incoming() -> void:
 func recall_all(h: House) -> void:
 	# Leave future reinforcements at home as well.
 	h.rally = h.home
-	h.rally_order = Order.ATTACK_MOVE
 	order(h.army, h.home, Order.RETREAT)
 
 func _update_wells() -> void:
@@ -246,8 +256,7 @@ func _advance(u: Spirit, step: float) -> void:
 		if u.pos == next:
 			u.waypoints.remove_at(0)
 	if u.waypoints.is_empty():
-		u.move_only = false
-		u.disengage = 0.0
+		u.retreating = false
 
 func _build_index() -> void:
 	for i in STRIDE * (int(Field.SIZE.y / CONTACT) + 2):
@@ -295,10 +304,9 @@ func _act(u: Spirit, h: House) -> void:
 	u.previous = u.pos
 	if u.cooldown > 0:
 		u.cooldown -= DT
-	u.disengage -= DT
 	u.chase_delay -= DT
 	var step := SPEED * DT
-	if u.move_only or u.disengage > 0:
+	if u.retreating:
 		_advance(u, step)
 		return
 
@@ -434,7 +442,7 @@ func _patrol(h: House) -> void:
 		return
 	var group: Array[Spirit] = []
 	for u in h.army:
-		if u.waypoints.is_empty() and h.at_home(u):
+		if u.waypoints.is_empty() and h.at_home(u.pos):
 			group.append(u)
 			if group.size() == (3 if h.style == Style.EXPANSIONIST else 2):
 				order(group, target.center, Order.ATTACK_MOVE)
@@ -481,7 +489,7 @@ func _bot(h: House) -> void:
 	for u in h.army:
 		if u in sentries:
 			continue
-		if reserve > 0 and h.at_home(u):
+		if reserve > 0 and h.at_home(u.pos):
 			reserve -= 1
 		elif u.waypoints.is_empty() and u.pos.distance_to(houses[h.raid].home) > 6:
 			group.append(u)

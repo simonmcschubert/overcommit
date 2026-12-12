@@ -42,7 +42,6 @@ var base_spawn_rate := SPIRITS_PER_MINUTE
 var well_guards: Dictionary[Field.Well, Spirit] = {}
 var spawn := 0.0
 var rally: Vector2
-var rally_order := Battle.Order.ATTACK_MOVE
 var levels: Array[int] = [0, 0, 0, 0, 0, 0]
 var build := Build.MANUAL
 var custom: Array[int] = []
@@ -91,8 +90,8 @@ func income() -> float:
 		total += WELL_INCOME[i]
 	return total
 
-func at_home(unit: Spirit) -> bool:
-	return unit.pos.distance_squared_to(home) <= HOME_RADIUS * HOME_RADIUS
+func at_home(point: Vector2) -> bool:
+	return point.distance_squared_to(home) <= HOME_RADIUS * HOME_RADIUS
 
 func shield_status() -> String:
 	if shield >= MAX_SHIELD:

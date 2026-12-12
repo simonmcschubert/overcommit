@@ -10,8 +10,7 @@ var attacking_home := false
 var waypoints := PackedVector2Array()
 var rejoin := false
 var pursuit_origin: Vector2
-var move_only := false
-var disengage := 0.0
+var retreating := false
 var chase_delay := 0.0
 var cooldown := 0.0
 var face := 1.0
