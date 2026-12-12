@@ -367,8 +367,9 @@ func _patrol(h: House) -> void:
 func _bot(h: House) -> void:
 	var style := h.style
 	var build: Array = BUILDS[style]
-	while h.affordable(1) > 0:
-		h.buy(build[h.total_levels() % build.size()])
+	var purchases := h.total_levels()
+	while h.buy(build[purchases % build.size()]):
+		purchases += 1
 	var pressure := 0
 	var target := -1
 	var best := INF

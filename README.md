@@ -58,13 +58,15 @@ Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to
 
 Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of **30 gold per sanctuary**.
 
-Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
+Each stat starts at **6 gold per level**. Its price rises by **1 gold every 5 levels**. For example, after buying five health levels, the next health level costs 7 gold. Your first spawn upgrade still costs 6.
+
+Hover to preview the bonus, click to buy one level or hold **Shift** to see how many levels you can afford, up to five. **Shift + click** buys them for the displayed total, including any price increase along the way.
 
 Click **Auto** under one or two upgrades to buy them as you earn gold. Two active upgrades take turns. If you have gold saved, Auto buys one level per second. Click **Auto on** to stop buying that upgrade. Manual purchases remain available and each match starts with Auto off.
 
-Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels keep the same price and give progressively smaller gains. There is no level cap.
+Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels give progressively smaller gains. There is no level cap.
 
-For example, 100 levels can fund 50 health and 50 spawn rate for a large, durable army, 50 attack rate and 50 critical chance for burst damage, or 20 levels in every stat. All upgrades reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
+Ten minutes of passive income gives you 600 gold. That buys 54 levels in one stat, 67 if you alternate between two stats, or 83 if you spread them evenly across all five. All upgrades and prices reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
 
 ## Development
 
