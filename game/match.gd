@@ -1,0 +1,284 @@
+class_name Battle
+extends RefCounted
+
+signal struck(at: Vector2, target: Vector2, team: int, critical: bool)
+signal fallen(team: int)
+signal warning
+
+const DT := 0.1
+const SIGHT := 5.2
+const REACH := 2.45
+const SPEED := 2.5
+const MAX_SIEGE := 8
+const STONE_DAMAGE := 0.30
+const BIN := 6.0
+
+var rng := RandomNumberGenerator.new()
+var field: Field
+var houses: Array[House] = []
+var elapsed := 0.0
+var remaining: int
+var autopilot: bool
+var ended := false
+var serial := 0
+var nearby := {}
+
+func _init(count: int, map_seed: int, demo := false) -> void:
+	rng.seed = map_seed
+	field = Field.new(count, rng)
+	remaining = count
+	autopilot = demo
+	for i in count:
+		var house := House.new(i, field.homes[i])
+		houses.append(house)
+		house.think = rng.randf_range(0.0, 1.0)
+		for j in 5:
+			_spawn(house)
+
+func _spawn(h: House) -> void:
+	serial += 1
+	var angle := serial * 2.39996
+	var at := h.home + Vector2.from_angle(angle) * 3.4
+	var unit := Spirit.new(serial, h.id, at, h.vitality())
+	unit.face = 1.0 if at.x < Field.SIZE.x / 2 else -1.0
+	h.army.append(unit)
+	if h.rally != h.home:
+		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, false, false)
+
+func _order(u: Spirit, goal: Vector2, recall: bool, break_away: bool) -> void:
+	u.destination = field.open_point(goal)
+	u.waypoints = field.path(u.pos, u.destination)
+	u.rejoin = false
+	u.recall = recall
+	u.disengage = 1.65 if break_away else 0.0
+
+func order(group: Array, target: Vector2, recall := false) -> void:
+	var i := 0
+	for u: Spirit in group:
+		if u.hp <= 0:
+			continue
+		var distance := (2.9 if recall else 0.0) + 0.70 * sqrt(i)
+		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, recall, true)
+		i += 1
+
+func recall_all(h: House) -> void:
+	# Leave future reinforcements at home as well.
+	h.rally = h.home
+	order(h.army, h.home, true)
+
+func _economy(h: House) -> void:
+	h.gold += DT
+	h.since_hit += DT
+	if h.since_hit >= 15:
+		h.shield = minf(House.MAX_SHIELD, h.shield + 48.0 * DT)
+	if h.army.size() < House.LIMIT:
+		h.spawn += DT / h.interval()
+		if h.spawn >= 1.0:
+			h.spawn -= 1
+			_spawn(h)
+
+func _siege(h: House, defender: House, damage: float) -> void:
+	if defender.id == 0 and defender.since_hit > 5.0:
+		warning.emit()
+	defender.since_hit = 0.0
+	var absorbed := minf(damage, defender.shield)
+	defender.shield -= absorbed
+	var actual := minf(damage - absorbed, defender.hp)
+	h.gold += actual * 20.0 / House.MAX_HP
+	defender.hp -= actual
+	if defender.hp <= 0:
+		remaining -= 1
+		for u in defender.army:
+			u.hp = 0
+		fallen.emit(defender.id)
+
+func _advance(u: Spirit, step: float) -> void:
+	if u.rejoin:
+		u.waypoints = field.path(u.pos, u.destination)
+		u.rejoin = false
+	if not u.waypoints.is_empty():
+		var next := u.waypoints[0]
+		if absf(next.x - u.pos.x) > 0.05:
+			u.face = signf(next.x - u.pos.x)
+		u.pos = u.pos.move_toward(next, step)
+		if u.pos == next:
+			u.waypoints.remove_at(0)
+	if u.waypoints.is_empty():
+		u.recall = false
+		u.disengage = 0.0
+
+func _act(u: Spirit, h: House) -> void:
+	u.previous = u.pos
+	if u.cooldown > 0:
+		u.cooldown -= DT
+	u.disengage -= DT
+	var step := SPEED * (1.0 + 0.1 * h.levels[3]) * DT
+	if u.recall or u.disengage > 0:
+		_advance(u, step)
+		return
+
+	var closest: Spirit
+	var best := SIGHT * SIGHT
+	var avoid := Vector2.ZERO
+	var cell := Vector2i(u.pos / BIN)
+	for x in range(cell.x - 1, cell.x + 2):
+		for y in range(cell.y - 1, cell.y + 2):
+			var neighbors = nearby.get(Vector2i(x, y))
+			if neighbors == null:
+				continue
+			for other: Spirit in neighbors:
+				if other == u or other.hp <= 0:
+					continue
+				var offset := u.pos - other.pos
+				var d := offset.length_squared()
+				if d < 1.44:
+					avoid += offset.normalized() * (1.2 - sqrt(d))
+				if other.team != u.team and d < best and field.clear(u.pos, other.pos):
+					closest = other
+					best = d
+	var objective: House
+	if not closest:
+		for rival in houses:
+			if rival == h or rival.hp <= 0:
+				continue
+			if u.pos.distance_squared_to(rival.home) < 4.7 * 4.7:
+				objective = rival
+				break
+
+	if closest and best > REACH * REACH:
+		# A retreating scout cannot pull a group across the map indefinitely.
+		if not u.rejoin:
+			u.pursuit_origin = u.pos
+		elif u.pos.distance_to(u.pursuit_origin) >= SIGHT:
+			u.disengage = 1.65
+			_advance(u, step)
+			return
+		u.pos = u.pos.move_toward(closest.pos, step)
+		u.rejoin = true
+		u.face = 1 if closest.pos.x >= u.pos.x else -1
+	elif closest or objective:
+		var to := closest.pos if closest else objective.home
+		u.face = 1 if to.x >= u.pos.x else -1
+		var can_hit := true
+		if objective:
+			objective.attackers += 1
+			can_hit = objective.attackers <= MAX_SIEGE
+		if u.cooldown <= 0.00001 and can_hit:
+			var critical := rng.randf() < h.levels[4] * 0.05
+			var damage := 20.0 if critical else 10.0
+			u.cooldown += 1.0 / (1.0 + 0.1 * h.levels[0])
+			u.cooldown = maxf(u.cooldown, 0.1)
+			struck.emit(u.pos, to, h.id, critical)
+			if closest:
+				closest.hp -= damage
+				if closest.hp <= 0:
+					h.gold += 2
+					h.kills += 1
+			else:
+				_siege(h, objective, damage * STONE_DAMAGE)
+	else:
+		_advance(u, step)
+
+	if avoid.length_squared() > 0.001:
+		var proposed := u.pos + avoid.limit_length(1) * 0.14
+		if proposed == field.open_point(proposed) and field.clear(u.pos, proposed):
+			if u.waypoints.is_empty() or u.rejoin or field.clear(proposed, u.waypoints[0]):
+				u.pos = proposed
+
+func tick() -> void:
+	if ended:
+		return
+	elapsed += DT
+	nearby.clear()
+	for h in houses:
+		if h.hp <= 0:
+			continue
+		_economy(h)
+		h.attackers = 0
+		if autopilot or h.id != 0:
+			h.think -= DT
+			if h.think <= 0:
+				h.think = 1.5
+				_bot(h)
+		for u in h.army:
+			var key := Vector2i(u.pos / BIN)
+			if not nearby.has(key):
+				nearby[key] = []
+			nearby[key].append(u)
+	# Rotate initiative so seat zero does not consistently land the first hit.
+	var first := rng.randi_range(0, houses.size() - 1)
+	for i in houses.size():
+		var h := houses[(i + first) % houses.size()]
+		for u in h.army:
+			if u.hp > 0:
+				_act(u, h)
+	for h in houses:
+		for i in range(h.army.size() - 1, -1, -1):
+			if h.army[i].hp <= 0:
+				h.army.remove_at(i)
+	ended = remaining == 1 or (not autopilot and houses[0].hp <= 0)
+
+func _bot(h: House) -> void:
+	var style := h.id % 4
+	var upgrades := [[2, 0, 1, 4, 3], [1, 2, 0, 3, 4], [3, 0, 2, 1, 4], [0, 4, 1, 2, 3]]
+	for stat in upgrades[style]:
+		if h.levels[stat] == h.levels.min():
+			h.buy(stat)
+			break
+	var pressure := 0
+	var target := -1
+	var best := INF
+	for rival in houses:
+		if rival == h or rival.hp <= 0:
+			continue
+		var guards := 0
+		for u in rival.army:
+			if u.pos.distance_squared_to(h.home) < 13 * 13:
+				pressure += 1
+			if u.pos.distance_squared_to(rival.home) < 10 * 10:
+				guards += 1
+		var score := h.home.distance_to(rival.home) + guards * (2.2 if style == 2 else 0.65)
+		score += rival.hp * 0.013 + rival.shield * 0.014
+		# Notice competing raids on the open map rather than sending
+		# reinforcements into the same contested siege forever.
+		if elapsed > 180:
+			for crowd in houses:
+				if crowd != h and crowd != rival and crowd.hp > 0:
+					for spirit in crowd.army:
+						if spirit.pos.distance_squared_to(rival.home) < 225:
+							score += 4.0
+		if score < best:
+			best = score
+			target = rival.id
+
+	if pressure >= 3 and not h.defending:
+		h.defending = true
+		h.raid = -1
+		for u in h.army:
+			if u.pos.distance_squared_to(h.home) > 10 * 10:
+				_order(u, h.home + Vector2.from_angle(u.serial) * 3, true, true)
+	if h.defending:
+		if pressure == 0:
+			h.defending = false
+		return
+
+	if h.raid != -1 and houses[h.raid].hp <= 0:
+		h.raid = -1
+	var needed := int([12, 16, 11, 9][style])
+	if elapsed > 330:
+		needed = 7
+	if target < 0 or h.army.size() < needed or elapsed < h.next_wave:
+		return
+	if h.raid < 0 or elapsed >= h.reconsider:
+		h.raid = target
+		h.reconsider = elapsed + 45
+	var group: Array[Spirit] = []
+	var reserve := int([3, 5, 2, 1][style]) if elapsed < 330 else 1
+	for u in h.army:
+		if reserve > 0 and u.pos.distance_squared_to(h.home) < 64:
+			reserve -= 1
+		elif u.waypoints.is_empty() and u.pos.distance_to(houses[h.raid].home) > 6:
+			group.append(u)
+	if group.size() >= 3:
+		order(group, houses[h.raid].home)
+	h.next_wave = elapsed + 10
