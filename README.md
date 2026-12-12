@@ -19,7 +19,7 @@ Choose **Settings → Update and restart** to get a newer build in one click. Th
 
 ## Choose a difficulty
 
-Every army starts with five identical spirits. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+Every army starts with five identical spirits and can grow without limit. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
 
 ## Command the spirits
 

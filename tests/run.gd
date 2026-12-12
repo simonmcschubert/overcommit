@@ -152,7 +152,8 @@ func _economy() -> void:
 	check(h.buy(Stat.SPAWN, 20) and h.interval() < 5, "Faster spawns")
 	for i in 2500:
 		sim._economy(h)
-	check(h.army.size() == House.LIMIT and h.army.back().hp == h.vitality(), "Cap and new unit health")
+	check(h.army.size() > 50, "Spawning continues past 50 spirits")
+	check(h.army.back().hp == h.vitality(), "New spirits inherit upgraded health")
 
 	sim = Battle.new(2, 781)
 	var normal := sim.houses[0]
