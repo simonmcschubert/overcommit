@@ -83,8 +83,8 @@ func _spirits(h: House) -> int:
 			guards += 1
 			continue
 		var p := _point(u.pos)
-		canvas.draw_circle(p, 2.5, INK, true, -1, true)
-		canvas.draw_circle(p, 1.8, color, true, -1, true)
+		Battlefield.dot(canvas, p, 2.5, INK)
+		Battlefield.dot(canvas, p, 1.8, color)
 		var distance := p.distance_squared_to(pointer)
 		if distance < 12 * 12:
 			nearby += 1

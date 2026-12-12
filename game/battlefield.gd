@@ -24,13 +24,39 @@ var base_selected := false
 var alpha := 0.0
 var units := Node2D.new()
 var details := Node2D.new()
-var spirits := {}
+var visible_units: Array[Spirit] = []
+var depth := PackedVector3Array()
+var visible_bases: Array[House] = []
 var flashes := []
 var command := Battle.Order.ADVANCE
 var dispatch := Battle.Dispatch.PUSH
 var last_command := Battle.Order.ATTACK_MOVE
 var order_at := Vector2.ZERO
 var order_time := -1.0
+
+# Batch the many small circles as tinted quads.
+static var disc := _disc(false)
+static var ring_texture := _disc(true)
+
+static func _disc(ring: bool) -> Texture2D:
+	var texture := GradientTexture2D.new()
+	texture.gradient = Gradient.new()
+	var clear := Color(1, 1, 1, 0)
+	if ring:
+		var edge := Color("312449")
+		texture.gradient.offsets = PackedFloat32Array([0.79, 0.82, 0.85, 0.94, 0.97, 1.0])
+		texture.gradient.colors = PackedColorArray([clear, edge, Color.WHITE, Color.WHITE, edge, clear])
+	else:
+		texture.gradient.offsets = PackedFloat32Array([0.96, 1.0])
+		texture.gradient.colors = PackedColorArray([Color.WHITE, clear])
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1, 0.5)
+	return texture
+
+static func dot(canvas: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	var extent := Vector2.ONE * radius
+	canvas.draw_texture_rect(disc, Rect2(at - extent, extent * 2), false, color)
 
 func start(sim: Battle) -> void:
 	game = sim
@@ -73,7 +99,9 @@ func height(u: Spirit) -> float:
 
 func refresh(fraction: float) -> void:
 	alpha = fraction
-	selected = selected.filter(func(u): return u.hp > 0)
+	for i in range(selected.size() - 1, -1, -1):
+		if selected[i].hp <= 0:
+			selected.remove_at(i)
 	while not flashes.is_empty() and flashes[0][4] + 0.3 <= game.elapsed:
 		flashes.pop_front()
 	queue_redraw()
@@ -82,9 +110,13 @@ func refresh(fraction: float) -> void:
 
 func _draw() -> void:
 	var scale_px := size.x / ground.zoom_width
+	var screen := Rect2(Vector2.ZERO, size)
+	draw_texture_rect(ground.get_texture(), screen, false)
 	for b in game.field.barriers:
 		var radius := b.radii * Vector2(1.0,Terrain.TILT) * scale_px
 		var frame := Rect2(pos(b.center) - radius, 2 * radius)
+		if not screen.intersects(frame.grow(scale_px * 6)):
+			continue
 		if b.lake:
 			draw_texture_rect(POOL, frame.grow(scale_px * 0.7), false)
 		else:
@@ -95,9 +127,12 @@ func _draw() -> void:
 			draw_texture_rect(RIDGE, frame, false)
 	for well in game.field.wells:
 		_draw_well(well, scale_px)
+	visible_bases.clear()
 	for h in game.houses:
-		var color: Color = PALETTE[h.id]
 		var at := pos(h.home)
+		if not screen.grow(maxf(100, 9 * scale_px)).has_point(at):
+			continue
+		var color: Color = PALETTE[h.id]
 		var radius := 3.1 * scale_px
 		draw_set_transform(at, 0, Vector2(1, Terrain.TILT))
 		draw_circle(Vector2.ZERO, radius, SHADE)
@@ -106,11 +141,14 @@ func _draw() -> void:
 		if h.id == 0 and base_selected:
 			draw_arc(Vector2.ZERO, radius * 1.11, 0, TAU, 64, Color.WHITE, 2, true)
 		draw_set_transform(Vector2.ZERO)
+		if h.hp > 0:
+			visible_bases.append(h)
+
+	var ring := Vector2(1, 0.48) * scale_px * 2.1
 	for u in selected:
-		draw_set_transform(foot(u), 0, Vector2(1, 0.48))
-		draw_arc(Vector2.ZERO, scale_px * 0.94, 0, TAU, 28, Color("312449"), 4.0, true)
-		draw_arc(Vector2.ZERO, scale_px * 0.94, 0, TAU, 28, Color.WHITE, 2.4, true)
-	draw_set_transform(Vector2.ZERO)
+		var point := foot(u)
+		if screen.grow(ring.x).has_point(point):
+			draw_texture_rect(ring_texture, Rect2(point - ring / 2, ring), false)
 
 static func well_color(well: Field.Well) -> Color:
 	if well.owner == Field.Well.CONTESTED:
@@ -161,19 +199,26 @@ func _shadow(texture: Texture2D, at: Vector2, width: float, sole: float, facing 
 func _paint_armies() -> void:
 	var pixels := size.x / ground.zoom_width
 	var extent := pixels * BASE_SIZE
-	spirits.clear()
-	var visible_units: Array[Spirit] = []
+	visible_units.clear()
+	depth.clear()
+	var half := Vector2(size.x, size.y / Terrain.TILT) / (2 * pixels)
+	# Include the projected shadows, terrain relief and interpolation at the edges.
+	var view := Rect2(ground.focus - half, 2 * half).grow(10)
 	var viewport := Rect2(Vector2.ZERO, size).grow(pixels * 5)
 	for h in game.houses:
 		if h.hp <= 0:
 			continue
 		var kind := type_for(h.id)
-		_shadow(UnitArt.BASES[kind], pos(h.home), extent, 0.87)
+		if h in visible_bases:
+			_shadow(UnitArt.BASES[kind], pos(h.home), extent, 0.87)
 		for u in h.army:
+			if not view.has_point(u.pos):
+				continue
 			var at := foot(u)
 			if not viewport.has_point(at):
 				continue
-			spirits[u] = at - Vector2(0, height(u))
+			# Native vector sorting orders by screen y, then x, then the unit index.
+			depth.append(Vector3(at.y - height(u), at.x, visible_units.size()))
 			visible_units.append(u)
 			if kind == UnitArt.Type.BIG_SHADOW:
 				units.draw_set_transform(at)
@@ -182,24 +227,22 @@ func _paint_armies() -> void:
 			else:
 				_shadow(UnitArt.UNITS[kind], at, pixels * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
 	units.draw_set_transform(Vector2.ZERO)
-	for h in game.houses:
-		if h.hp > 0:
-			var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
-			units.draw_texture_rect(UnitArt.BASES[type_for(h.id)], rect, false, PALETTE[h.id])
-	visible_units.sort_custom(func(a, b): return spirits[a].y < spirits[b].y)
-	for u in visible_units:
+	for h in visible_bases:
+		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
+		units.draw_texture_rect(UnitArt.BASES[type_for(h.id)], rect, false, PALETTE[h.id])
+	depth.sort()
+	for point in depth:
+		var u := visible_units[int(point.z)]
 		var kind := type_for(u.team)
 		var w: float = pixels * UNIT_SIZE[kind]
 		var lean := _stride(u) * 0.09 if u.pos != u.previous else 0.0
-		units.draw_set_transform(spirits[u], lean, Vector2(-u.face, 1))
+		units.draw_set_transform(Vector2(point.y, point.x), lean, Vector2(-u.face, 1))
 		units.draw_texture_rect(UnitArt.UNITS[kind], Rect2(-w * 0.5, -w * 0.5, w, w), false, PALETTE[u.team])
 	units.draw_set_transform(Vector2.ZERO)
 
 func _paint_details() -> void:
 	var px := size.x / ground.zoom_width
-	for h in game.houses:
-		if h.hp <= 0:
-			continue
+	for h in visible_bases:
 		var at := pos(h.home)
 		var center := at - Vector2(0, px * 2.65)
 		var ring := px * 3.6
@@ -211,8 +254,8 @@ func _paint_details() -> void:
 			if j < h.shield * 12 / House.MAX_SHIELD:
 				var wick := p - Vector2(0, 7 + sin(game.elapsed * 6 + j))
 				details.draw_line(p, wick, CANDLE, 3)
-				details.draw_circle(wick, 7, Color(1, 0.58, 0.10, 0.23))
-				details.draw_circle(wick, 2.6, Color("fff6b8"))
+				dot(details, wick, 7, Color(1, 0.58, 0.10, 0.23))
+				dot(details, wick, 2.6, Color("fff6b8"))
 		var rect := Rect2(at.x - 47, at.y + px * 2.7, 94, 8)
 		details.draw_rect(rect.grow(2), Color("241816"))
 		rect.size.x *= h.hp / House.MAX_HP
@@ -223,11 +266,13 @@ func _paint_details() -> void:
 		_label(font, label, title, Color.WHITE)
 		if h.shield < House.MAX_SHIELD:
 			_label(font, label + Vector2(0, 19), h.shield_status(), CANDLE)
-	for u: Spirit in spirits:
-		if u.hp < game.houses[u.team].vitality() or u in selected:
-			var bar := Rect2(spirits[u] - Vector2(12, px * 1.18), Vector2(24, 3))
+	for point in depth:
+		var u := visible_units[int(point.z)]
+		var health := game.houses[u.team].vitality()
+		if u.hp < health or (u.team == 0 and u in selected):
+			var bar := Rect2(point.y - 12, point.x - px * 1.18, 24, 3)
 			details.draw_rect(bar.grow(1), Color("1f1211"))
-			bar.size.x *= u.hp / game.houses[u.team].vitality()
+			bar.size.x *= u.hp / health
 			details.draw_rect(bar, PALETTE[u.team])
 	for event in flashes:
 		var source := pos(event[0]) - Vector2(0, px * 0.7)
@@ -235,7 +280,7 @@ func _paint_details() -> void:
 		var progress := minf(1, (game.elapsed + Battle.DT * alpha - event[4]) / 0.26)
 		var spark := source.lerp(end, progress)
 		details.draw_line(source.lerp(spark, 0.5), spark, PALETTE[event[2]], 3.0, true)
-		details.draw_circle(spark, 6 if event[3] else 3, CANDLE)
+		dot(details, spark, 6 if event[3] else 3, CANDLE)
 		if event[3]:
 			for i in 6:
 				details.draw_line(spark, spark + Vector2.from_angle(i * TAU / 6) * progress * 24, CANDLE, 2.0)
