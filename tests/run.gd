@@ -17,6 +17,7 @@ func _init() -> void:
 func _run() -> void:
 	_bot_count()
 	_difficulty()
+	await _terrain()
 	await _settings()
 	await _unit_types()
 	_battle_cursor()
@@ -72,6 +73,50 @@ func _difficulty() -> void:
 			check(h.army.size() == 5 + rate, "Base spirits per minute at difficulty %d" % level)
 			check(h.buy(Stat.SPAWN) and is_equal_approx(h.interval(), 60.0 / (rate * 1.009)), "Spawn bonus scales the chosen base rate")
 	main.free()
+
+func _terrain() -> void:
+	var main := preload("res://game/main.gd").new()
+	var path := "user://test-terrain-%d.cfg" % OS.get_process_id()
+	main.ui.settings_path = path
+	root.add_child(main)
+	main.sounds.enabled = false
+	check(main.ui.terrain == Field.Density.MEDIUM, "New profiles start on Medium terrain")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var last_count := 0
+	for level in Field.Density.values():
+		await process_frame
+		var id := "less_terrain" if level == Field.Density.LOW else "more_terrain"
+		check(main.ui.buttons.has(id), "Choose terrain from the main menu")
+		if not main.ui.buttons.has(id):
+			break
+		click.position = main.ui.buttons[id].get_center()
+		main._input(click)
+		seed(83)
+		main.start()
+		var field := main.game.field
+		check(field.barriers.size() > last_count, "Higher terrain adds obstacles to the same map")
+		last_count = field.barriers.size()
+		var rocks := field.barriers.filter(func(b): return not b.lake)
+		check(rocks.size() >= 2 and rocks.size() % 2 == 0 and rocks.size() < last_count, "Every level has lakes and paired ridges")
+		for i in range(1, rocks.size(), 2):
+			var a: Field.Barrier = rocks[i - 1]
+			var b: Field.Barrier = rocks[i]
+			var axis := a.center.direction_to(b.center)
+			var gap := b.center - a.center - axis * (a.radii + b.radii)
+			check(is_equal_approx(gap.length(), Field.PASS_WIDTH), "Ridges leave a formation-wide gap")
+			var middle := a.center + axis * a.radii + gap / 2
+			var step := axis.orthogonal() * 4
+			check(field.clear(middle - step, middle + step), "The pass is open to movement")
+		main._action("quit")
+	main.free()
+	var fresh := GameUI.new()
+	fresh.settings_path = path
+	root.add_child(fresh)
+	check(fresh.terrain == Field.Density.HIGH, "The terrain choice survives a restart")
+	fresh.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func _settings() -> void:
 	var main := preload("res://game/main.gd").new()
@@ -408,8 +453,20 @@ func _wells() -> void:
 func _patrol() -> void:
 	var sim := Battle.new(2, 781)
 	var well := sim.field.wells[0]
-	check(sim.field.wells.size() == 1 and well.center == (sim.houses[0].home + sim.houses[1].home) / 2,
-		"Both duelists share one central well")
+	var a := sim.houses[0].home
+	var b := sim.houses[1].home
+	check(sim.field.wells.size() == 1 and is_equal_approx(a.distance_to(well.center), b.distance_to(well.center)),
+		"Both duelists have equal distance to the shared ring")
+	check(not sim.field.clear(a, b), "A lake splits the attack route")
+	var previous := a
+	var distance := 0.0
+	for point in sim.field.path(a, b):
+		var closest := Geometry2D.get_closest_point_to_segment(well.center, previous, point)
+		check(closest.distance_to(well.center) > Battle.SIGHT, "The short shore bypasses the ring guards")
+		distance += previous.distance_to(point)
+		previous = point
+	check(previous == b and distance < a.distance_to(well.center) + b.distance_to(well.center),
+		"The direct attack takes the shorter shore")
 	for i in 400:
 		sim.tick()
 		if well.owner == 1:

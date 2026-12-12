@@ -2,7 +2,7 @@
 
 An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. The last sanctuary standing wins.
 
-![Overcommit gameplay](docs/battle.png)
+![Red spirits contest a gold ring on one shore while two take the short route to the rival sanctuary](docs/battle.png)
 
 ## Play
 
@@ -28,6 +28,13 @@ Open **Settings → Unit type** from the main menu or during a pause. **Sun Gate
 - **Springheel** bounces out of a wind-up workshop.
 
 ![Army and base previews in Settings](docs/armies.png)
+
+## Choose terrain
+
+Set **Terrain** to **Low**, **Medium** or **High** before you begin a battle. The game starts on Medium and remembers your choice. Higher settings add more lakes and mountain passes where there’s room.
+
+- **Lakes** split the route between neighboring sanctuaries. Send spirits to the gold ring on the longer shore or target the rival base to take the shortcut.
+- **Mountain passes** let you guard a gap between two ridges. To flank the defenders, send spirits around the outer end of a ridge before ordering them to attack.
 
 ## Choose a difficulty
 
