@@ -111,11 +111,10 @@ func _economy(h: House) -> void:
 	h.since_hit += DT
 	if h.since_hit >= 15:
 		h.shield = minf(House.MAX_SHIELD, h.shield + 48.0 * DT)
-	if h.army.size() < House.LIMIT:
-		h.spawn += DT / h.interval()
-		if h.spawn >= 1.0:
-			h.spawn -= 1
-			_spawn(h)
+	h.spawn += DT / h.interval()
+	if h.spawn >= 1.0:
+		h.spawn -= 1
+		_spawn(h)
 
 func _siege(h: House, defender: House, damage: float) -> void:
 	if defender.id == 0 and defender.since_hit > 5.0:

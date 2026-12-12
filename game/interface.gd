@@ -225,7 +225,7 @@ func _hud() -> void:
 	_panel(Rect2(20,18,908,66))
 	_text("◆  %d gold" % h.whole_gold(),Vector2(42,59),22,GOLD)
 	_text("+%.1f/s" % h.income(),Vector2(203,59),20,GOLD)
-	_text("%d / 50 spirits" % h.army.size(),Vector2(291,59),20)
+	_text("%d spirits" % h.army.size(),Vector2(291,59),20)
 	_text("%d standing" % game.remaining,Vector2(473,59),20)
 	var total := h.total_levels()
 	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(640,59),20)

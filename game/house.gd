@@ -3,7 +3,6 @@ extends RefCounted
 
 const MAX_HP := 960.0
 const MAX_SHIELD := 480.0
-const LIMIT := 50
 const WELL_LIMIT := 2
 const WELL_INCOME := 0.5
 const SPIRITS_PER_MINUTE := 12
