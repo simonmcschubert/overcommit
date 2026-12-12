@@ -47,9 +47,10 @@ var ended := false
 var serial := 0
 var nearby := {}
 
-func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL) -> void:
+func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL,
+		terrain: int = Field.Density.MEDIUM) -> void:
 	rng.seed = map_seed
-	field = Field.new(count, rng)
+	field = Field.new(count, rng, terrain)
 	remaining = count
 	autopilot = demo
 	var styles := []

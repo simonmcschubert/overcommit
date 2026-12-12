@@ -50,6 +50,9 @@ var bots := 9:
 var difficulty: int = Battle.Difficulty.NORMAL:
 	set(value):
 		difficulty = clampi(value, Battle.Difficulty.VERY_EASY, Battle.Difficulty.VERY_HARD)
+var terrain: int = Field.Density.MEDIUM:
+	set(value):
+		terrain = clampi(value, Field.Density.LOW, Field.Density.HIGH)
 var sound := true
 var buttons := {}
 var notice := ""
@@ -76,6 +79,7 @@ func _ready() -> void:
 	unit_type = UnitArt.from_setting(profile.get_value("settings", "unit_type", ""))
 	bots = profile.get_value("settings", "bots", bots)
 	difficulty = profile.get_value("settings", "difficulty", difficulty)
+	terrain = profile.get_value("settings", "terrain", terrain)
 	sound = profile.get_value("settings", "sound", true)
 
 func _exit_tree() -> void:
@@ -85,6 +89,7 @@ func save() -> void:
 	profile.set_value("settings", "unit_type", UnitArt.NAMES[unit_type])
 	profile.set_value("settings", "bots", bots)
 	profile.set_value("settings", "difficulty", difficulty)
+	profile.set_value("settings", "terrain", terrain)
 	profile.set_value("settings", "sound", sound)
 	profile.set_value("settings", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	profile.save(settings_path)
@@ -185,7 +190,7 @@ func _menu() -> void:
 		title = result
 	elif mode == Mode.PAUSE:
 		title = "Paused"
-	var extent := Vector2(556, 620 if mode == Mode.TITLE else 530)
+	var extent := Vector2(556, 678 if mode == Mode.TITLE else 530)
 	var rect := Rect2(center - extent / 2, extent)
 	_panel(rect, DARK, GOLD)
 	var origin_y := rect.position.y + 60
@@ -199,9 +204,10 @@ func _menu() -> void:
 	elif mode == Mode.TITLE:
 		_text("Be the last sanctuary standing on the salt flats.", Vector2(center.x - 255, origin_y + 115), 18, MUTED, 510)
 		_stepper(Vector2(left, origin_y + 144), "1 rival" if bots == 1 else "%d rivals" % bots, "minus", "plus")
-		_stepper(Vector2(left, origin_y + 202), "Difficulty   ·   " + level, "easier", "harder")
+		_stepper(Vector2(left, origin_y + 202), "Terrain   ·   " + Field.Density.keys()[terrain].capitalize(), "less_terrain", "more_terrain")
+		_stepper(Vector2(left, origin_y + 260), "Difficulty   ·   " + level, "easier", "harder")
 		var rates := "Base spawn rate   ·   You %d/min   ·   Each rival %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
-		_text(rates, Vector2(center.x - 255, origin_y + 278), 16, MUTED, 510)
+		_text(rates, Vector2(center.x - 255, origin_y + 336), 16, MUTED, 510)
 	else:
 		_text("%s   ·   %d sanctuaries standing" % [_clock(), game.remaining], Vector2(left,center.y - 70), 19, MUTED, 412)
 	var title_button := "Begin battle" if mode == Mode.TITLE else ("Play again" if mode == Mode.RESULTS else "Resume")
