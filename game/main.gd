@@ -26,7 +26,8 @@ func start() -> void:
 	ui.board = board
 	ui.game = game
 	ui.mode = Mode.PLAY
-	ui.flash("Point at a gold ring and press 1 to send a spirit", 5)
+	ui.notice = ""
+	ui.expires = 0.0
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
@@ -98,6 +99,9 @@ func _key(event: InputEventKey) -> void:
 			Mode.RESULTS: _action("quit")
 	elif key == KEY_ENTER and ui.mode in [Mode.TITLE, Mode.PAUSE, Mode.RESULTS]:
 		_action("primary")
+	elif ui.mode == Mode.HELP and key in [KEY_LEFT, KEY_RIGHT, KEY_TAB]:
+		var back := key == KEY_LEFT or (key == KEY_TAB and event.shift_pressed)
+		ui.guide = posmod(ui.guide + (-1 if back else 1), GameUI.GUIDE_TABS.size())
 	elif ui.mode == Mode.PLAY:
 		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_6:
 			_action("buy" + str(key - KEY_1))

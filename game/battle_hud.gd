@@ -85,6 +85,7 @@ func _hud() -> void:
 		_plate(warning,Color("802d29"),Color("4e1b21"),Color("ffb888"))
 		_icon(Icon.ALERT,warning.position+Vector2(23,21),21)
 		_left("Home under attack   ·   X to retreat",warning.position+Vector2(43,21),16,IVORY,bold)
+	_map_labels()
 
 func _resources(h: House) -> void:
 	_panel(resources)
@@ -115,23 +116,29 @@ func _home_status(h: House) -> void:
 	_left("Stone %d" % ceili(h.hp),at+Vector2(43,0),16,IVORY)
 	_icon(Icon.SHIELD,at+Vector2(151,0),20,Color("90dff4"))
 	_left("Shield %d" % ceili(h.shield),at+Vector2(167,0),16,LIGHT)
-	if h.shield_status()!="":
-		var box := Rect2(map_frame.position-Vector2(0,39),Vector2(268,36))
+	# Keep map intelligence separate from orders, including while aiming.
+	var y := map_frame.position.y
+	for message: String in [h.shield_status(), atlas.hint]:
+		if message.is_empty():
+			continue
+		y -= 42
+		var width := ThemeDB.fallback_font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x + 32
+		var box := Rect2(map_frame.position.x,y,maxf(map_frame.size.x,width),36)
 		hud_panels.append(box)
-		_panel(box)
-		_text(h.shield_status(),at+Vector2(134,-38),17,GOLD)
+		_plate(box,TILE,INK,BRASS)
+		_text(message,box.get_center(),17,IVORY if message==atlas.hint else GOLD)
 
 func _orders(at: Vector2, width: float) -> void:
 	var forces := game.forces()
 	var row := at + Vector2(width/2,13)
 	if pending!="":
 		_text("%s   ·   Click a destination   ·   Esc cancels" % COMMANDS[pending][0],row,17,GOLD,bold)
-	elif atlas.hint!="":
-		_text(atlas.hint,row,17,IVORY)
-	elif hovered in COMMANDS:
-		_text(COMMANDS[hovered][1],row,17,IVORY)
 	elif game.elapsed<expires:
 		_text(notice,row,17,GOLD,bold)
+	elif hovered in COMMANDS:
+		_text(COMMANDS[hovered][1],row,17,IVORY)
+	elif notice.is_empty() and game.elapsed<5:
+		_text("Point at a gold ring and press 1 to send a spirit",row,17,GOLD,bold)
 	else:
 		_left("Orders",at+Vector2(2,13),19,IVORY,bold)
 		_right("%d ready at home" % forces.home.size(),at+Vector2(width-2,13),16,MUTED)
@@ -189,20 +196,30 @@ func _upgrades(h: House, at: Vector2, width: float) -> void:
 		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,31),16,GOLD if count else MUTED,bold)
 		if upcoming==i:
 			_diamond(Vector2(point.x,box.position.y),5)
-	var x := at.x
-	for i in Build.size():
-		var id := "build"+str(i)
-		var w := roundf(width*[0.126,0.09,0.114,0.128,0.09,0.162,0.154,0.136][i])
-		if i == Build.CUSTOM:
-			w = at.x+width-x
-		var box := Rect2(x,at.y+140,w,36)
-		buttons[id] = box
-		if h.build==i or hovered==id:
-			_plate(box,Color("483a29") if h.build==i else TILE,INK,BRASS,4)
-		_text(Build.keys()[i].capitalize(),box.get_center(),15,GOLD if h.build==i or hovered==id else MUTED)
-		x += w
+	_build_buttons(h.build,at+Vector2(0,140),width)
 	if hovered.begins_with("buy") or hovered.begins_with("build"):
 		_info(h,int(hovered.right(1)),amount)
+
+func _build_buttons(selected: int, at: Vector2, width: float) -> void:
+	var names := Build.keys()
+	var widths := PackedFloat32Array()
+	var padding := width + 4
+	for i in names.size():
+		names[i] = names[i].capitalize()
+		var w := ThemeDB.fallback_font.get_string_size(names[i],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+		widths.append(w)
+		padding -= w
+	var x := 0.0
+	for i in names.size():
+		var id := "build"+str(i)
+		var left := roundf(x)
+		x += widths[i] + padding/names.size()
+		var box := Rect2(at+Vector2(left,0),Vector2(roundf(x)-left-4,36))
+		buttons[id] = box
+		var active := selected==i
+		var bg := Color("415e72") if hovered==id else TILE
+		_plate(box,GOLD if active else bg,Color("dbab60") if active else bg.darkened(0.24),IVORY if active else LINE,4)
+		_text(names[i],box.get_center(),16,INK if active else LIGHT,bold if active else null)
 
 func _info(h: House, index: int, amount: int) -> void:
 	var purchase := hovered.begins_with("buy")
@@ -267,3 +284,49 @@ func _incoming() -> void:
 		_icon(Icon.ARMY,row+Vector2(124,0),18,MUTED)
 		_left(str(wave.count),row+Vector2(140,0),16)
 		_right("At home" if wave.eta<=0 else "~%ds" % ceili(wave.eta),row+Vector2(269,0),17,GOLD,bold)
+
+# Place world labels after the panels so they respect this frame's layout.
+func _map_labels() -> void:
+	var px := size.x / board.ground.zoom_width
+	for h in game.houses:
+		if h.hp <= 0:
+			continue
+		var anchor := board.pos(h.home) + Vector2(0,px*2.6+16)
+		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
+		_banner(anchor,title,Battlefield.PALETTE[h.id],h)
+	for well in game.field.wells:
+		var dir := Vector2.UP if well.owner == Field.Well.CONTESTED else Vector2.DOWN
+		var anchor := board.pos(well.center + dir * Field.WELL_RADIUS) + dir * 16
+		var label := board.well_label(well)
+		if well.owner >= 0:
+			label = ("Yours   " if well.owner == 0 else "Rival %d   " % (well.owner+1)) + label
+		_banner(anchor,label,Battlefield.well_color(well))
+
+func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
+	if not Rect2(Vector2.ZERO,size).has_point(at):
+		return
+	var font := ThemeDB.fallback_font
+	var half := ceilf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x/2)+16
+	var recharge := h and h.id != 0 and h.shield < House.MAX_SHIELD
+	if h:
+		half = maxf(half,59)
+	var bounds := Rect2(at-Vector2(half,15),Vector2(2*half,56 if recharge else 34))
+	if not Rect2(Vector2.ZERO,size).encloses(bounds):
+		return
+	for panel in hud_panels:
+		if panel.intersects(bounds):
+			return
+	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
+		at+Vector2(half,0),at+Vector2(half-12,14),at+Vector2(12-half,14),at+Vector2(-half,0)])
+	draw_colored_polygon(shape.slice(0,6),Battlefield.INK)
+	draw_polyline(shape,Color("997643"),1.5,true)
+	draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,IVORY)
+	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h else 3)
+	draw_rect(bar.grow(1),Battlefield.INK)
+	if h:
+		bar.size.x *= h.hp/House.MAX_HP
+	draw_rect(bar,color)
+	if recharge:
+		var origin := at+Vector2(-100,35)
+		draw_string_outline(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,5,INK)
+		draw_string(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,GOLD)

@@ -7,6 +7,7 @@ enum Icon { HEALTH, SPAWN, ATTACK, DAMAGE, REGEN, CRIT, GOLD, SHIELD,
 	BATTLE, SOUND, DISPLAY, UPDATE, SELECT, HOME, RECALL, ARROW,
 	STONE, CHECK, ADVANCE, MOVE, FLAG, CUP, GEM, ALERT }
 const ICONS := preload("res://art/insignia.svg")
+const SERIF := preload("res://art/DejaVuSerif.ttf")
 const GOLD := Color("f5ca7a")
 const IVORY := Color("fff3d4")
 const LIGHT := Color("f4f4ef")
@@ -20,12 +21,10 @@ const ACCENTS := [Color("ff9485"), Color("ffe198"), Color("77ddea"),
 
 var buttons := {}
 var hovered := ""
-var serif := SystemFont.new()
 var bold := FontVariation.new()
 var washes := {}
 
 func _init() -> void:
-	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
 	bold.base_font = ThemeDB.fallback_font
 	bold.variation_embolden = 0.55
 

@@ -1,7 +1,6 @@
 class_name Terrain
 extends SubViewport
 
-var camera := Camera3D.new()
 var field: Field
 var focus: Vector2
 var zoom_width := 58.0
@@ -15,14 +14,12 @@ static var crust: NoiseTexture2D
 
 func build(map: Field) -> void:
 	field = map
+	var camera := Camera3D.new()
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.rotation.x = -ANGLE
 	camera.current = true
-	# Bake the stationary mesh at 18 pixels per map unit. Panning only changes
-	# the sampled rectangle, so the 3D pass stays idle even when moving.
-	size = Vector2i(MAP_WIDTH*18, ceili((Field.SIZE.y + 2*MARGIN.y)*TILT*18))
 	camera.size = MAP_WIDTH
 	camera.position = Vector3(Field.SIZE.x/2,100*TILT,Field.SIZE.y/2 + 100*cos(ANGLE))
 	render_target_update_mode = UPDATE_ONCE
@@ -73,6 +70,15 @@ func view(center: Vector2, width: float, screen: Vector2) -> void:
 	var half := Vector2(zoom, zoom / screen.aspect() / TILT) * 0.5
 	focus = center.clamp(half - MARGIN, Field.SIZE - half + MARGIN)
 	zoom_width = zoom
+	# Bake for physical pixels, not the scaled UI. Use stepped sizes so a
+	# window drag rarely reallocates the texture. Panning just moves the crop.
+	var window := get_window() if is_inside_tree() else null
+	var pixels: float = window.size.x if window else screen.x
+	var density := clampi(ceili(pixels / zoom / 3) * 3, 18, 36)
+	var target := Vector2i(MAP_WIDTH*density, ceili((Field.SIZE.y + 2*MARGIN.y)*TILT*density))
+	if size != target:
+		size = target
+		render_target_update_mode = UPDATE_ONCE
 
 func region(screen: Vector2) -> Rect2:
 	var pixels := size.x / MAP_WIDTH

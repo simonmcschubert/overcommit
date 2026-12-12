@@ -212,27 +212,6 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 		draw_circle(at,17,Color("392025e0"),true,-1,true)
 		draw_circle(at,15,WELL_GOLD,false,2,true)
 		_star(at,11,WELL_GOLD)
-	var label := well_label(well)
-	if well.owner >= 0:
-		label = ("Yours   " if well.owner == 0 else "Rival %d   " % (well.owner+1)) + label
-	var anchor := rim[36]-Vector2(0,16) if contested else rim[12]+Vector2(0,16)
-	_banner(self,anchor,label,color)
-
-func _banner(canvas: CanvasItem, at: Vector2, label: String, color: Color, h: House = null) -> void:
-	var font := ThemeDB.fallback_font
-	var half := ceilf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x/2)+16
-	if h:
-		half = maxf(half,59)
-	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
-		at+Vector2(half,0),at+Vector2(half-12,14),at+Vector2(12-half,14),at+Vector2(-half,0)])
-	canvas.draw_colored_polygon(shape.slice(0,6),INK)
-	canvas.draw_polyline(shape,Color("997643"),1.5,true)
-	canvas.draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,Color("fff3d4"))
-	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h else 3)
-	canvas.draw_rect(bar.grow(1),INK)
-	if h:
-		bar.size.x *= h.hp/House.MAX_HP
-	canvas.draw_rect(bar,color)
 
 func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
@@ -257,9 +236,19 @@ func _paint_armies() -> void:
 		if h.hp <= 0:
 			continue
 		var kind := type_for(h.id)
-		if h in visible_bases:
-			_shadow(UnitArt.BASES[kind], pos(h.home), extent, 0.87)
 		var home := pos(h.home)
+		var crowded := false
+		if h in visible_bases:
+			_shadow(UnitArt.BASES[kind], home, extent, 0.87)
+			# Preserve natural depth for small groups. Only lift the sanctuary
+			# above the front rank when it would be lost in a crowd.
+			var guards := 0
+			for guard in h.army:
+				if h.at_home(guard.pos) and guard.waypoints.is_empty():
+					guards += 1
+					if guards >= 12:
+						crowded = true
+						break
 		for u in h.army:
 			if not view.has_point(u.pos):
 				continue
@@ -268,9 +257,8 @@ func _paint_armies() -> void:
 				continue
 			# Native vector sorting orders by screen y, then x, then the unit index.
 			var point := Vector3(at.y - height(u), at.x, visible_units.size())
-			# Idle defenders behind their own sanctuary should not bury it.
-			# Always draw marching or fighting spirits in front.
-			if at.y < home.y and u.waypoints.is_empty() and u.cooldown<=0 and not u.rejoin and h.at_home(u.pos):
+			var idle := u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin
+			if idle and (crowded or at.y < home.y) and h.at_home(u.pos):
 				rear.append(point)
 			else:
 				depth.append(point)
@@ -284,7 +272,9 @@ func _paint_armies() -> void:
 	_paint_spirits(rear,pixels)
 	for h in visible_bases:
 		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
-		units.draw_texture_rect(UnitArt.BASES[type_for(h.id)], rect, false, PALETTE[h.id])
+		var base: Texture2D = UnitArt.BASES[type_for(h.id)]
+		units.draw_texture_rect(base,rect.grow(3),false,Color("221424a6"))
+		units.draw_texture_rect(base, rect, false, PALETTE[h.id])
 	_paint_spirits(depth,pixels)
 	depth.append_array(rear)
 
@@ -305,8 +295,8 @@ func _paint_details() -> void:
 		var at := pos(h.home)
 		var center := at - Vector2(0, px * 2.65)
 		var ring := px * 3.6
-		details.draw_arc(center, ring, -PI, 0, 64, Color("553922"), 3, true)
-		details.draw_arc(center, ring, -PI, -PI + PI * h.shield / House.MAX_SHIELD, 64, CANDLE, 1.4, true)
+		details.draw_arc(center, ring, -PI, 0, 64, INK, 5, true)
+		details.draw_arc(center, ring, -PI, -PI + PI * h.shield / House.MAX_SHIELD, 64, CANDLE, 2.5, true)
 		for j in 12:
 			var p := center + Vector2.from_angle(-PI + (j + 0.5) * PI / 12) * ring
 			details.draw_line(p - Vector2.DOWN * 6, p, Color("6c4a2b"), 5)
@@ -315,11 +305,6 @@ func _paint_details() -> void:
 				details.draw_line(p, wick, CANDLE, 3)
 				dot(details, wick, 7, Color(1, 0.58, 0.10, 0.23))
 				dot(details, wick, 2.6, Color("fff6b8"))
-		var label := at + Vector2(0,px*2.6+16)
-		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
-		_banner(details,label,title,PALETTE[h.id],h)
-		if h.shield < House.MAX_SHIELD:
-			_label(ThemeDB.fallback_font,label+Vector2(-100,35),h.shield_status(),CANDLE)
 	var vitality := PackedFloat64Array()
 	for h in game.houses:
 		vitality.append(h.vitality())
@@ -359,7 +344,3 @@ func _paint_details() -> void:
 			details.draw_polyline(mark,Color(INK,fade),5,true)
 			details.draw_polyline(mark,Color(CANDLE,fade),3,true)
 		details.draw_arc(center,8+age*38,0,TAU,36,Color(CANDLE,fade),2,true)
-
-func _label(font: Font, at: Vector2, caption: String, color: Color) -> void:
-	details.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 5, Color("191313"))
-	details.draw_string(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, color)

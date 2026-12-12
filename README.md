@@ -17,7 +17,7 @@ Open **Overcommit** in the desktop launcher. The installer copies the executable
 
 Choose **Settings → Update and restart** to get a newer build in one click. The game checks for updates only when asked. It downloads, verifies and installs the new version, then restarts with your settings and statistics intact. During a match, **Update after battle** downloads now and waits for you to return to the main menu before restarting.
 
-Open **How to play** for a short illustrated guide. During a battle, **Controls** pauses the game and opens the command reference.
+Open **How to play** for a short illustrated guide. During a battle, **Controls** pauses the game and opens the command reference. Use the arrow keys or Tab to switch pages.
 
 ## Choose your army
 
@@ -120,4 +120,4 @@ The balance run plays five sets of seeded 8, 10 and 12 player bot matches, repor
 
 On each push to `main`, GitHub Actions stamps the workflow run number into the game, builds the archive and runs the tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) with the same build number in the asset label. The Linux updater checks the archive against GitHub’s size and SHA-256 digest, extracts just the executable with `tar` and replaces it in place. The game folder must be writable and support hard links. The previous executable is restored if the new build fails to start.
 
-Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, `game/battle_hud.gd` draws the battle controls, and `game/interface.gd` owns menus and settings. Both use the drawing helpers in `game/game_canvas.gd`. The terrain mesh renders once to a texture so panning only changes the visible region.
+Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, `game/battle_hud.gd` draws the battle controls, and `game/interface.gd` owns menus and settings. Both use the drawing helpers in `game/game_canvas.gd`. The terrain mesh renders to a texture sized for the window. Panning only changes the visible region.

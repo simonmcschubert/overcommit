@@ -5,6 +5,7 @@ enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS, CUSTOM }
 const BATTLE_CURSOR := preload("res://art/battle_cursor.svg")
 const COVER := preload("res://art/salt_flats.webp")
 const WORDMARK := preload("res://art/wordmark.svg")
+const GUIDE_TABS := ["First battle","Commands","Economy"]
 
 var mode := Mode.TITLE:
 	set(value):
@@ -160,7 +161,7 @@ func _stepper(at: Vector2, label: String, value: String, less: String, more: Str
 	var half := bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x/2
 	_icon(icon,at+Vector2(139-half,29),20)
 	_text(caption,at+Vector2(158,29),15,GOLD,bold)
-	_text(value,at+Vector2(144,67),27,LIGHT,serif)
+	_text(value,at+Vector2(144,67),27,LIGHT,SERIF)
 	for side in [-1,1]:
 		var id := more if side>0 else less
 		var point := at + Vector2(144+side*108,62)
@@ -180,16 +181,17 @@ func _match_menu() -> void:
 	_panel(Rect2(at,Vector2(584,600)),true)
 	var title := "Paused" if paused else result
 	if paused:
-		_icon(Icon.PAUSE,at+Vector2(292,57),32)
+		_icon(Icon.PAUSE,at+Vector2(292,46),32)
 	else:
-		_icon(Icon.CUP if result=="Victory" else Icon.SHIELD,at+Vector2(292,57),44)
-	_text(title,at+Vector2(292,117),52,IVORY,serif)
+		_icon(Icon.CUP if result=="Victory" else Icon.SHIELD,at+Vector2(292,46),40)
+	_text(title,at+Vector2(292,103),52,IVORY,SERIF)
+	_text(Battle.Difficulty.keys()[difficulty].capitalize()+" difficulty",at+Vector2(292,154),18,MUTED)
 	var h := game.houses[0]
 	var rank := 1 if result=="Victory" else game.remaining+1
 	var labels := ["Time","Standing" if paused else "Rank","Kills"]
 	var values := [_clock(),"%d / %d" % [game.remaining if paused else rank,game.houses.size()],str(h.kills)]
 	for i in 3:
-		var slot := at+Vector2(122+i*170,194)
+		var slot := at+Vector2(122+i*170,205)
 		_text(labels[i].to_upper(),slot,15,GOLD,bold)
 		_text(values[i],slot+Vector2(0,35),25,LIGHT)
 		if i<2:
@@ -204,8 +206,8 @@ func _match_menu() -> void:
 	_text(totals, at+Vector2(292,554),17,MUTED)
 
 func _heading(title: String, center: Vector2) -> void:
-	var half := serif.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,42).x/2
-	_text(title,center,42,IVORY,serif)
+	var half := SERIF.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,42).x/2
+	_text(title,center,42,IVORY,SERIF)
 	for side in [-1,1]:
 		var p := center + Vector2(side*(half+24),0)
 		_diamond(p,5)
@@ -258,7 +260,7 @@ func _settings() -> void:
 	var at := size/2 - Vector2(557,373)
 	_panel(Rect2(at,Vector2(1114,746)),true)
 	_heading("Settings",at+Vector2(557,67))
-	_left("Unit type",at+Vector2(54,141),25,IVORY,serif)
+	_left("Unit type",at+Vector2(54,141),25,IVORY,SERIF)
 	_right("Changes your spirits and sanctuary. All five play the same.",at+Vector2(1060,141),17,MUTED)
 	for i in UnitArt.NAMES.size():
 		_unit_choice(i,Rect2(at+Vector2(54+i*204,173),Vector2(190,240)))
@@ -289,12 +291,12 @@ func _settings() -> void:
 		_button("back","Cancel" if updater.busy() else "Back",Rect2(at+Vector2(407,643),Vector2(300,58)),true)
 
 func _tabs(at: Vector2) -> void:
-	for i in 3:
+	for i in GUIDE_TABS.size():
 		var box := Rect2(at+Vector2(308*i,0),Vector2(300,54))
 		var id := "guide"+str(i)
 		buttons[id] = box
 		_plate(box,TILE if guide==i or hovered==id else INK,INK,GOLD if guide==i else LINE)
-		_text(["First battle","Commands","Economy"][i],box.get_center(),20,GOLD if guide==i else LIGHT,bold)
+		_text(GUIDE_TABS[i],box.get_center(),20,GOLD if guide==i else LIGHT,bold)
 
 func _lesson(i: int, box: Rect2) -> void:
 	var center := box.get_center()
@@ -318,7 +320,7 @@ func _lesson(i: int, box: Rect2) -> void:
 			var width := 116 if j==2 else 78
 			var offset: Vector2 = [Vector2(-55,-20),Vector2(54,-20),Vector2(0,23)][j]
 			draw_texture_rect(UnitArt.UNITS[kind], Rect2(p+offset-Vector2.ONE*width/2,Vector2.ONE*width),false)
-	_text(["Defend home","Claim gold","Break their stone"][i],center+Vector2(0,57),25,IVORY,serif)
+	_text(["Defend home","Claim gold","Break their stone"][i],center+Vector2(0,57),25,IVORY,SERIF)
 	var tips := [
 		["Your red sanctuary spawns","spirits. Keep some home","to fend off raids."],
 		["Point at a ring and press 1.","Leave a spirit there to earn","gold for army upgrades."],
@@ -327,7 +329,7 @@ func _lesson(i: int, box: Rect2) -> void:
 		_text(tips[i][j],center+Vector2(0,110+28*j),17,LIGHT)
 
 func _reference(at: Vector2, heading: String, rows: Array) -> void:
-	_left(heading,at,25,IVORY,serif)
+	_left(heading,at,25,IVORY,SERIF)
 	for i in rows.size():
 		var p := at+Vector2(0,48+47*i)
 		draw_line(p-Vector2(0,23),p+Vector2(482,-23),LINE)

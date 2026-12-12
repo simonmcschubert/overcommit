@@ -861,6 +861,15 @@ func _command_buttons() -> void:
 	main.free()
 
 func _battle_layout() -> void:
+	var terrain := Terrain.new()
+	terrain.view(Field.SIZE/2,58,Vector2(1260,840))
+	var small := terrain.size
+	terrain.view(Field.SIZE/2,58,Vector2(1920,1080))
+	check(terrain.size.x > small.x and terrain.region(Vector2(1920,1080)).size.x >= 1920,
+		"A full HD window gets a sharper terrain bake")
+	terrain.view(Field.SIZE/2,58,Vector2(1260,840))
+	check(terrain.size == small, "The terrain allocation follows the window back down")
+	terrain.free()
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
 	main.set_process(false)
@@ -911,6 +920,15 @@ func _battle_layout() -> void:
 	click.position = ui.buttons["guide2"].get_center()
 	main._input(click)
 	check(ui.guide == 2, "Read the economy guide without unpausing")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_RIGHT
+	main._input(key)
+	check(ui.guide == 0, "Arrow keys wrap around the guide")
+	key.keycode = KEY_TAB
+	key.shift_pressed = true
+	main._input(key)
+	check(ui.guide == 2 and ui.mode == GameUI.Mode.HELP, "Shift+Tab goes back without unpausing")
 	main._action("back")
 	await process_frame
 	h.gold = 30
@@ -921,8 +939,13 @@ func _battle_layout() -> void:
 	main._warning()
 	main._action("C")
 	check(ui.danger_until > main.game.elapsed, "Targeting does not dismiss an attack warning")
+	var target := ui.minimap.position + main.game.houses[1].home / Field.SIZE * ui.minimap.size
+	main._command(target,"3")
+	check(ui.notice.contains("5 sent"), "Sending through the minimap confirms the count")
+	main._command(target,"3")
+	check(ui.notice.contains("No spirits available"), "A second dispatch explains the empty garrison")
 	main.start()
-	check(ui.danger_until==0, "A new battle clears the previous warning")
+	check(ui.danger_until==0 and ui.notice.is_empty(), "A new battle clears warnings and order feedback")
 	main.free()
 
 func _retreat() -> void:
