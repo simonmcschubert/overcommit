@@ -32,6 +32,7 @@ var minimap := Rect2()
 var atlas := FieldAtlas.new(self)
 var pending := ""
 var danger_until := 0.0
+var raids_expanded := false
 var hud_panels: Array[Rect2] = []
 var deck := Rect2()
 var resources := Rect2()
@@ -265,26 +266,46 @@ func _info(h: House, index: int, amount: int) -> void:
 
 func _incoming() -> void:
 	if game.incoming.is_empty():
+		raids_expanded = false
 		return
 	var teams := game.incoming.keys()
 	teams.sort_custom(func(a: int,b: int): return game.incoming[a].eta < game.incoming[b].eta)
+	# Four lines fit without covering a flank. Keep every raid on the minimap.
+	var many := teams.size() > 4
+	var shown := 3 if many and not raids_expanded else teams.size()
 	var at := Vector2(size.x-302,82)
-	var box := Rect2(at,Vector2(286,45+teams.size()*32))
+	var box := Rect2(at,Vector2(286,45+shown*32+(41 if many else 0)))
 	hud_panels.append(box)
 	_plate(box,Color("4a242cfa"),Color("211d2bfa"),Color("f09b6d"))
 	_icon(Icon.ALERT,at+Vector2(24,22),19,Color("ffbb84"))
 	_left("Incoming",at+Vector2(42,22),17,IVORY,bold)
 	_right("Arrival",at+Vector2(269,22),15,IVORY)
 	draw_line(at+Vector2(15,39),at+Vector2(270,39),LINE)
-	for i in teams.size():
+	for i in shown:
 		var team: int = teams[i]
 		var wave := game.incoming[team]
 		var row := at+Vector2(0,57+i*32)
 		_diamond(row+Vector2(23,0),7,Battlefield.PALETTE[team].lightened(0.18))
 		_left("Rival %d" % (team+1),row+Vector2(40,0),16,LIGHT)
-		_icon(Icon.ARMY,row+Vector2(124,0),18,MUTED)
-		_left(str(wave.count),row+Vector2(140,0),16)
+		_icon(Icon.ARMY,row+Vector2(118,0),18,MUTED)
+		_left(str(wave.count),row+Vector2(134,0),16)
 		_right("At home" if wave.eta<=0 else "~%ds" % ceili(wave.eta),row+Vector2(269,0),17,GOLD,bold)
+	if many:
+		var row := at + Vector2(0,62+shown*32)
+		var count := 0
+		for i in range(0 if raids_expanded else shown,teams.size()):
+			count += game.incoming[teams[i]].count
+		buttons["raids"] = box
+		var foot := Rect2(row+Vector2(8,-18),Vector2(270,36))
+		_plate(foot,Color("68483e") if hovered=="raids" else Color("423139"),Color("342530"),LINE,4)
+		var label := "%d raids" % teams.size() if raids_expanded else "%d more" % (teams.size()-shown)
+		_left(label,row+Vector2(18,0),16,IVORY)
+		_icon(Icon.ARMY,row+Vector2(118,0),18,MUTED)
+		_left(str(count),row+Vector2(134,0),16)
+		_right("Collapse" if raids_expanded else "Show all",row+Vector2(246,0),16,GOLD,bold)
+		var tip := row+Vector2(260,0)
+		var dy := -3 if raids_expanded else 3
+		draw_polyline([tip+Vector2(-6,-dy),tip+Vector2(0,dy),tip+Vector2(6,-dy)],GOLD,2,true)
 
 # Place world labels after the panels so they respect this frame's layout.
 func _map_labels() -> void:
@@ -316,7 +337,8 @@ func _reward(center: Vector2, caption: String, time := 0.0) -> void:
 # Fade near the viewport and panel edges instead of clipping the text.
 func _label_opacity(box: Rect2) -> float:
 	var margin := box.position.min(size-box.end)
-	var gap := minf(margin.x,margin.y)
+	# A screen edge needs less breathing room than another panel.
+	var gap := minf(margin.x,margin.y)*2
 	for panel in hud_panels:
 		if gap <= 6:
 			return 0.0

@@ -68,7 +68,7 @@ The red bell marks home, the flag marks your rally point and the white corners s
 
 Gold rings are free to claim. A colored ring belongs to that army, a check marks yours and crossed swords mean the ring is contested. Hover over a ring to see its income.
 
-Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list incoming forces in order of estimated arrival. Each estimate accounts for speed and planned detours. Fighting can delay arrival.
+Arrows show raids heading for home. The minimap times the next arrival. The **Incoming** panel lists forces in order of estimated arrival. When five or more rivals attack, it shows the first three and totals the rest. Click **Show all** for every arrival. Each estimate accounts for speed and planned detours. Fighting can delay arrival.
 
 Spirits avoid cliffs and deep water. All other ground has equal movement speed. Unless retreating, spirits spot enemies up to **8.25 map units** away along a clear line, enough to cover a gold ring or a mountain pass. They close to melee range to strike. After chasing for 6 units without landing a hit, they briefly return to their orders.
 

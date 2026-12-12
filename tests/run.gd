@@ -966,7 +966,51 @@ func _battle_layout() -> void:
 	main.board.refresh(0.5)
 	check(main.board._density(base)>0, "Crowded ranks leave space around the sanctuary")
 	check(main.game.forces().home.size()==House.ARMY_LIMIT, "Every guard remains available")
+	for rival in main.game.houses.slice(1):
+		main.game.order(rival.army,base)
+	main.game._update_incoming()
+	await process_frame
+	var compact: Rect2 = ui.buttons["raids"]
+	check(main.game.incoming.size()==11 and compact.size.y < 200, "Eleven raids fit a short summary")
+	main._action("1")
+	click.position = compact.end-Vector2(45,24)
+	main._input(click)
+	await process_frame
+	var expanded: Rect2 = ui.buttons["raids"]
+	check(expanded.size.y >= compact.size.y+8*32 and ui.pending=="1",
+		"Expanding the full raid list preserves targeting")
+	var last := expanded.end-Vector2(30,18)
+	check(not ui.can_target(last), "Expanded raids block accidental orders")
+	click.position = last
+	main._input(click)
+	await process_frame
+	check(ui.buttons["raids"]==compact and ui.can_target(last), "Collapsing returns field space")
 	main.free()
+	_combat_feedback()
+
+func _combat_feedback() -> void:
+	var sim := Battle.new(2,781)
+	var board := Battlefield.new()
+	root.add_child(board)
+	board.start(sim)
+	var well := sim.field.wells[0]
+	var guard := sim.houses[0].army[0]
+	var foe := sim.houses[1].army[0]
+	guard.pos = well.center
+	sim._update_wells()
+	foe.pos = guard.pos + Vector2.RIGHT
+	foe.hp = 1
+	sim._index(foe)
+	sim._act(guard,sim.houses[0])
+	board.refresh(0.5)
+	check(well in board.captures and board.strikes.size()==1 and board.wisps.size()==1,
+		"A capture and a lethal hit trigger separate visual cues")
+	sim.elapsed += 1
+	sim._update_wells()
+	board.refresh(0.5)
+	check(board.captures.is_empty() and board.strikes.is_empty() and board.wisps.is_empty(),
+		"Effects expire and a held ring does not replay its capture")
+	board.free()
 
 func _retreat() -> void:
 	var sim := Battle.new(8, 144)

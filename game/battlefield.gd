@@ -34,7 +34,16 @@ var visible_units: Array[Spirit] = []
 var depth := PackedVector4Array()
 var rear := PackedVector4Array()
 var visible_bases: Array[House] = []
-var flashes := []
+class Strike:
+	var source: Vector2
+	var target: Vector2
+	var team: int
+	var critical: bool
+	var time: float
+
+var strikes: Dictionary[Vector2i, Strike] = {}
+var wisps: Array[Vector4] = []
+var captures: Dictionary[Field.Well, float] = {}
 var order_at := Vector2.ZERO
 var order_time := -1.0
 
@@ -77,23 +86,42 @@ func start(sim: Battle) -> void:
 	add_child(details)
 	units.draw.connect(_paint_armies)
 	details.draw.connect(_paint_details)
-	game.struck.connect(func(a, b, team, crit): flashes.append([a, b, team, crit, game.elapsed]))
+	game.struck.connect(_strike)
+	game.spirit_lost.connect(func(at: Vector2, team: int): wisps.append(Vector4(at.x,at.y,team,game.elapsed)))
+	game.claimed.connect(func(well: Field.Well): captures[well] = game.elapsed)
 	ground.view(game.houses[0].home.lerp(Field.SIZE / 2, 0.16), 58, size)
+
+# Merge simultaneous impacts on the same spot, keeping critical hits visible.
+func _strike(source: Vector2, target: Vector2, team: int, critical: bool) -> void:
+	var cell := Vector2i(target/1.6)
+	var hit: Strike = strikes.get(cell)
+	if not hit:
+		hit = Strike.new()
+		strikes[cell] = hit
+	elif not critical and game.elapsed-hit.time < 0.16:
+		return
+	hit.source = source
+	hit.target = target
+	hit.team = team
+	hit.critical = critical
+	hit.time = game.elapsed
 
 # Cosmetic clusters have their own seed and no effect on paths or match randomness.
 func _scatter(field: Field) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(field.phase * 1000000)
-	for i in 115:
+	for i in 148:
 		var p := Vector2(rng.randf_range(1,Field.SIZE.x-1),rng.randf_range(1,Field.SIZE.y-1))
 		if field.open_point(p) != p or field.well_at(p):
 			continue
 		if field.homes.any(func(home: Vector2): return p.distance_squared_to(home)<36):
 			continue
 		var kind := rng.randi_range(0,2)
-		outcrops.append(Vector4(p.x,p.y,kind,rng.randf_range(0.82,1.52)))
-		if i % 3 == 0:
-			outcrops.append(Vector4(p.x-0.8,p.y+0.12,2,0.72))
+		var width := rng.randf_range(0.84,1.75)
+		outcrops.append(Vector4(p.x,p.y,kind,width))
+		if i % 2 == 0:
+			outcrops.append(Vector4(p.x-0.62*width,p.y+0.18,2,0.6*width))
+			outcrops.append(Vector4(p.x+0.55*width,p.y+0.29,1,0.46*width))
 
 func _landmarks(px: float, screen: Rect2) -> void:
 	var half := screen.size / Vector2(2*px,2*px*Terrain.TILT)
@@ -129,8 +157,14 @@ func refresh(fraction: float) -> void:
 		population.fill(0)
 		for cell in game.occupied:
 			population[(cell.y+1)*STRIDE + cell.x+1] = game.bins[cell].units.size()
-	while not flashes.is_empty() and flashes[0][4] + 0.3 <= game.elapsed:
-		flashes.pop_front()
+		for cell in strikes.keys():
+			if game.elapsed-strikes[cell].time >= 0.4:
+				strikes.erase(cell)
+		while not wisps.is_empty() and game.elapsed-wisps[0].w >= 0.8:
+			wisps.pop_front()
+		for well in captures.keys():
+			if well.owner < 0 or game.elapsed-captures[well] >= 0.8:
+				captures.erase(well)
 	queue_redraw()
 	units.queue_redraw()
 	details.queue_redraw()
@@ -194,8 +228,10 @@ func well_label(well: Field.Well) -> String:
 		return "At limit"
 	return "+%.1f/s" % House.WELL_INCOME[slot]
 
-func _star(at: Vector2, width: float, color: Color) -> void:
-	draw_colored_polygon([at+Vector2.UP*width,at+Vector2(0.22,-0.22)*width,at+Vector2.RIGHT*width,
+func _star(at: Vector2, width: float, color: Color, canvas: CanvasItem = self) -> void:
+	if width < 0.5:
+		return
+	canvas.draw_colored_polygon([at+Vector2.UP*width,at+Vector2(0.22,-0.22)*width,at+Vector2.RIGHT*width,
 		at+Vector2(0.22,0.22)*width,at+Vector2.DOWN*width,at+Vector2(-0.22,0.22)*width,
 		at+Vector2.LEFT*width,at+Vector2(-0.22,-0.22)*width],color)
 
@@ -233,6 +269,16 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 			_glow(at,Vector2.ONE*(18+light*5),Color("ffffffbe"))
 	if vacant:
 		_glow(center-Vector2(0,13),Vector2.ONE*(39+2*light),Color("ffe16dbe"))
+	elif well in captures:
+		var phase := clampf((game.elapsed+Battle.DT*alpha-captures[well])/0.8,0,1)
+		var pulse := frame.scaled_local(Vector2.ONE*(1.0+0.38*ease(phase,0.4))) * well_rims[well]
+		pulse.append(pulse[0])
+		draw_polyline(pulse,Color(color,0.85*(1-phase)),4,true)
+		draw_polyline(pulse,Color(CANDLE,1-phase),2,true)
+		for i in range(0,48,6):
+			var spot := pulse[i]-Vector2(0,phase*18)
+			_glow(spot,Vector2.ONE*17,Color(color,1-phase))
+			_star(spot,9*(1-phase),Color("fff6cb"))
 
 func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
@@ -280,7 +326,7 @@ func _paint_armies() -> void:
 				continue
 			# Native vector sorting orders by screen y, then x, then the unit index.
 			# Only scale the cutout. Its feet, path and combat positions stay fixed.
-			var ratio := 1.0 - 0.47 * _density(place)
+			var ratio := 1.0 - 0.55 * _density(place)
 			var point := Vector4(at.y - _height(u,kind,pixels*ratio), at.x, visible_units.size(), ratio)
 			var idle := u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin
 			if idle and at.y < front and h.at_home(u.pos):
@@ -342,16 +388,7 @@ func _paint_details() -> void:
 			details.draw_rect(bar.grow(1), Color("1f1211"))
 			bar.size.x *= u.hp / health
 			details.draw_rect(bar, PALETTE[u.team])
-	for event in flashes:
-		var source := pos(event[0]) - Vector2(0, px * 0.7)
-		var end := pos(event[1]) - Vector2(0, px * 0.7)
-		var progress := minf(1, (game.elapsed + Battle.DT * alpha - event[4]) / 0.26)
-		var spark := source.lerp(end, progress)
-		details.draw_line(source.lerp(spark, 0.5), spark, PALETTE[event[2]], 3.0, true)
-		dot(details, spark, 6 if event[3] else 3, CANDLE)
-		if event[3]:
-			for i in 6:
-				details.draw_line(spark, spark + Vector2.from_angle(i * TAU / 6) * progress * 24, CANDLE, 2.0)
+	_paint_combat(px)
 	var me := game.houses[0]
 	if me.rally != me.home:
 		var p := pos(me.rally)
@@ -359,18 +396,60 @@ func _paint_details() -> void:
 		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], PALETTE[0])
 	draw_order(details,pos(order_at))
 
+func _paint_combat(px: float) -> void:
+	var now := game.elapsed+Battle.DT*alpha
+	var view := Rect2(Vector2.ZERO,size).grow(4*px)
+	for cell in strikes:
+		var hit := strikes[cell]
+		var at := pos(hit.target)-Vector2(0,px*0.75)
+		if not view.has_point(at):
+			continue
+		var t := minf(1,(now-hit.time)/0.4)
+		var fade := 1-t*t
+		var start := pos(hit.source)-Vector2(0,px*0.75)
+		var direction := start.direction_to(at)
+		var ink := Color(PALETTE[hit.team],fade)
+		var light := Color(Color.WHITE,fade)
+		var power := 1.45 if hit.critical else 1.0
+		# A short streak follows the attacker's direction. Sparks peel away.
+		var tail := start.lerp(at,ease(t,0.46))
+		details.draw_line(tail,at,ink,6*power,true)
+		details.draw_line(tail,at,light,2*power,true)
+		var span := Vector2.ONE*px*power*(1.25-t)
+		details.draw_texture_rect(glow,Rect2(at-span,2*span),false,Color("ff9424",fade))
+		_star(at,16*power*(1-t),Color("af4a27",fade),details)
+		_star(at,13*power*(1-t),light,details)
+		for i in (6 if hit.critical else 3):
+			var ray := direction.rotated((i-1)*TAU/6+0.45)*px*power
+			var end := at+ray*(0.5+t*0.9)+Vector2(0,t*t*12)
+			details.draw_line(end-ray*(1-t)*0.45,end,Color(CANDLE,fade),3,true)
+	# A fallen spirit leaves a rising ember in its own color.
+	for w in wisps:
+		var t := clampf((now-w.w)/0.8,0,1)
+		var at := pos(Vector2(w.x,w.y))+Vector2(sin(t*TAU)*0.25,-0.7-2.6*t)*px
+		if not view.has_point(at):
+			continue
+		var tint := Color(PALETTE[int(w.z)],1-t*t)
+		var span := Vector2(14,24)*(1-t*0.6)
+		details.draw_texture_rect(glow,Rect2(at-span,2*span),false,tint)
+		_star(at,11*(1-t),tint,details)
+		_star(at,7*(1-t),Color(Color.WHITE,1-t*t),details)
+
 # Echo the same destination on the minimap without obscuring its objective.
-func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> void:
+func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> Rect2:
 	var age := game.elapsed + alpha * Battle.DT - order_time
 	if age >= 0.65:
-		return
+		return Rect2()
 	var mini := bounds.has_area()
 	var fade := minf(1.0,(0.65-age)*3)
 	var radius := (9 + 12 * exp(-age*10)) if mini else (14 + 23 * exp(-age*10))
+	# A diagonal chevron can point into a corner even at the smallest radius.
+	var inset := bounds.grow(-6)
+	var offset := PI/4 if mini and not inset.has_point(center) else 0.0
 	for i in 4:
-		var dir := Vector2.from_angle(i*PI/2)
+		var dir := Vector2.from_angle(offset+i*PI/2)
 		var p := center + radius*dir
-		if mini and not bounds.grow(-6).has_point(p):
+		if mini and not inset.has_point(p):
 			continue
 		var side := dir.orthogonal()*(4 if mini else 6)
 		var end := p + dir*(4 if mini else 6)
@@ -379,3 +458,4 @@ func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> void:
 		canvas.draw_polyline(mark,Color(CANDLE,fade),2 if mini else 3,true)
 	if not mini:
 		canvas.draw_arc(center,8+age*38,0,TAU,36,Color(CANDLE,fade),2,true)
+	return Rect2(center,Vector2.ZERO).grow(27 if mini else 44)

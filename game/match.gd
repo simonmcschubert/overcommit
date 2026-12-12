@@ -2,6 +2,8 @@ class_name Battle
 extends RefCounted
 
 signal struck(at: Vector2, target: Vector2, team: int, critical: bool)
+signal spirit_lost(at: Vector2, team: int)
+signal claimed(well: Field.Well)
 signal fallen(team: int)
 signal warning
 
@@ -217,6 +219,8 @@ func _update_wells() -> void:
 			houses[previous].well_guards.erase(well)
 		if well.owner >= 0:
 			houses[well.owner].well_guards[well] = guard
+			if well.owner != previous:
+				claimed.emit(well)
 
 func _economy(h: House) -> void:
 	h.gold += h.income() * DT
@@ -375,6 +379,7 @@ func _act(u: Spirit, h: House) -> void:
 				if closest.hp <= 0.000001:
 					closest.hp = 0.0
 					h.kills += 1
+					spirit_lost.emit(closest.pos, closest.team)
 			else:
 				_siege(h, objective, damage * STONE_DAMAGE)
 	else:

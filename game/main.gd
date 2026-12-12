@@ -53,6 +53,7 @@ func _clear() -> void:
 	ui.board = null
 	ui.game = null
 	ui.danger_until = 0.0
+	ui.raids_expanded = false
 	ui.pending = ""
 	panning = false
 	remainder = 0.0
@@ -170,6 +171,8 @@ func _action(id: String, shift := false) -> void:
 			ui.save()
 		"home":
 			_focus(game.houses[0].home)
+		"raids":
+			ui.raids_expanded = not ui.raids_expanded
 		"X":
 			ui.pending = ""
 			board.order_time = -1.0

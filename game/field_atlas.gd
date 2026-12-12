@@ -184,7 +184,7 @@ func _timer(at: Vector2, seconds: int, color: Color) -> void:
 	canvas.draw_string(ThemeDB.fallback_font, box.position + Vector2(0,13), "%ds" % seconds,
 		HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 13, IVORY)
 
-func _raids(game: Battle) -> void:
+func _raids(game: Battle, order_marker: Rect2) -> void:
 	var first := next_raid(game)
 	var timed: Vector2
 	var objectives := markers.size()
@@ -213,6 +213,8 @@ func _raids(game: Battle) -> void:
 		if team == first:
 			timed = at
 	if first >= 0:
+		if order_marker.has_area():
+			markers.append(order_marker)
 		_timer(timed, ceili(game.incoming[first].eta), _color(first))
 
 func draw(board: Battlefield, bounds: Rect2) -> void:
@@ -235,7 +237,7 @@ func draw(board: Battlefield, bounds: Rect2) -> void:
 			_sanctuary(h, defenders[h.id])
 	for well in game.field.wells:
 		_ring(well, board)
-	board.draw_order(canvas,_point(board.order_at),area)
-	_raids(game)
+	var order_marker := board.draw_order(canvas,_point(board.order_at),area)
+	_raids(game,order_marker)
 	if not area.has_point(pointer):
 		hint = ""
