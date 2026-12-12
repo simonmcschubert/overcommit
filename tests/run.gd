@@ -11,6 +11,7 @@ func _init() -> void:
 	_bot_count()
 	_navigation()
 	_economy()
+	_upgrade_shortcuts()
 	_commands()
 	_fight()
 	_endings()
@@ -65,6 +66,27 @@ func _economy() -> void:
 	for i in 2000:
 		sim._economy(h)
 	check(h.army.size() == 50 and h.army.back().hp == 87, "Cap and new unit health")
+
+func _upgrade_shortcuts() -> void:
+	var main := preload("res://game/main.gd").new()
+	main._ready()
+	main.bells.enabled = false
+	main.start()
+	var h := main.game.houses[0]
+	h.gold = 1000
+	main._action("all")
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.alt_pressed = true
+	for i in House.STATS.size():
+		event.keycode = KEY_1 + i
+		main._input(event)
+		check(h.levels[i] == 1, "Alt + %d buys the matching upgrade" % (i + 1))
+	check(main.board.selected == h.army, "Upgrading preserves the selected spirits")
+	event.echo = true
+	main._input(event)
+	check(h.levels[4] == 1, "Holding a shortcut does not repeat the purchase")
+	main.free()
 
 func _commands() -> void:
 	var sim := Battle.new(8, 414)

@@ -14,6 +14,7 @@ const SHORTCUTS := [
 	["Q   /   R", "Select all  /  retreat everyone and reset rally"],
 	["Space", "Center the camera on home"],
 	["Ctrl + 1–3   /   1–3", "Save a group  /  recall a saved selection"],
+	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
 	["Select the hand", "Right click to send new spirits to a rally point"],
 	["Minimap", "Left click to pan  /  right click to give orders"],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
@@ -153,12 +154,12 @@ func _help() -> void:
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
 	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
-		var p := corner + Vector2(46,159 + 40*i)
+		var p := corner + Vector2(46,159 + 36*i)
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
 	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,546),18,MUTED)
 	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,576),18,MUTED)
-	_text("Earn gold over time, for kills and for damaging stone. Buy upgrades below.",corner + Vector2(46,606),18,MUTED)
+	_text("Earn gold over time, for kills and for damaging stone.",corner + Vector2(46,606),18,MUTED)
 	_button("back","Back",Rect2(corner + Vector2(248,648),Vector2(300,54)),true)
 
 func _clock() -> String:
@@ -189,10 +190,11 @@ func _hud() -> void:
 		buttons[id] = box
 		hints[id] = House.EFFECTS[i] + " per level"
 		_panel(box, Color("443428") if hovered == id else DARK, GOLD if available else Color("886f56"))
-		_text(House.STATS[i],box.position+Vector2(0,30),17,LIGHT,120)
+		_text(House.STATS[i],box.position+Vector2(0,25),17,LIGHT,120)
+		_text("Alt + %d" % (i + 1),box.position+Vector2(0,46),15,MUTED,120)
 		for j in 3:
-			draw_rect(Rect2(box.position + Vector2(23+26*j,45),Vector2(22,5)), GOLD if h.levels[i]>j else Color("655343"))
-		_text(("◆ %d" % price) if price > 0 else "MAX",box.position+Vector2(0,82),19,GOLD if available else MUTED,120)
+			draw_rect(Rect2(box.position + Vector2(23+26*j,56),Vector2(22,5)), GOLD if h.levels[i]>j else Color("655343"))
+		_text(("◆ %d" % price) if price > 0 else "MAX",box.position+Vector2(0,86),19,GOLD if available else MUTED,120)
 	var selection := "Select the hand to set a rally point"
 	if board.base_selected:
 		selection = "Right click to rally new spirits"
