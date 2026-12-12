@@ -79,7 +79,7 @@ func _spirits(h: House) -> int:
 	var nearby := 0
 	var closest := INF
 	for u in h.army:
-		if h.at_home(u):
+		if h.at_home(u.pos):
 			guards += 1
 			continue
 		var p := _point(u.pos)
@@ -144,21 +144,20 @@ func _flag(h: House) -> void:
 	if h.rally == h.home:
 		return
 	var p := _point(h.rally)
-	var color := Battlefield.MOVE_COLOR if h.rally_order == Battle.Order.MOVE_ONLY else _color(0)
 	var dir := Vector2(-1 if p.x > area.end.x - 12 else 1, -1 if p.y < area.position.y + 17 else 1)
 	var top := p - Vector2(0, 16 * dir.y)
 	var flag := PackedVector2Array([top, top + Vector2(11,2) * dir, top + Vector2(8,5) * dir,
 		top + Vector2(11,7) * dir, top + Vector2(0,6) * dir, top])
 	canvas.draw_line(p, top, INK, 4)
 	canvas.draw_polyline(flag, INK, 3, true)
-	canvas.draw_colored_polygon(flag, color)
+	canvas.draw_colored_polygon(flag, _color(0))
 	canvas.draw_polyline(flag, IVORY, 1, true)
 	canvas.draw_line(p, top, IVORY, 1.5)
 	canvas.draw_circle(p, 2, IVORY, true, -1, true)
 	var bounds := Rect2(p, Vector2(11,-16) * dir).abs().grow(2)
 	markers.append(bounds)
 	if bounds.has_point(pointer):
-		hint = "Rally point   ·   " + ("Move only" if h.rally_order == Battle.Order.MOVE_ONLY else "Attack-move")
+		hint = "Rally point for new spirits"
 
 static func next_raid(game: Battle) -> int:
 	var first := -1

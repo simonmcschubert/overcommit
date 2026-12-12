@@ -13,14 +13,11 @@ const BASE_SIZE := 6.1
 const RIDGE := preload("res://art/ridge.png")
 const POOL := preload("res://art/pool.png")
 const CANDLE := Color("ffe596")
-const MOVE_COLOR := Color("86f7f6")
 const SHADE := Color(0.13, 0.09, 0.35, 0.2)
 const WELL_GOLD := Color("ffdb78")
 var unit_type: int = UnitArt.Type.SUN_GATE
 var game: Battle
 var ground: Terrain
-var selected: Array[Spirit] = []
-var base_selected := false
 var alpha := 0.0
 var units := Node2D.new()
 var details := Node2D.new()
@@ -28,27 +25,18 @@ var visible_units: Array[Spirit] = []
 var depth := PackedVector3Array()
 var visible_bases: Array[House] = []
 var flashes := []
-var command := Battle.Order.ADVANCE
-var dispatch := Battle.Dispatch.PUSH
-var last_command := Battle.Order.ATTACK_MOVE
 var order_at := Vector2.ZERO
 var order_time := -1.0
 
 # Batch the many small circles as tinted quads.
-static var disc := _disc(false)
-static var ring_texture := _disc(true)
+static var disc := _disc()
 
-static func _disc(ring: bool) -> Texture2D:
+static func _disc() -> Texture2D:
 	var texture := GradientTexture2D.new()
 	texture.gradient = Gradient.new()
 	var clear := Color(1, 1, 1, 0)
-	if ring:
-		var edge := Color("312449")
-		texture.gradient.offsets = PackedFloat32Array([0.79, 0.82, 0.85, 0.94, 0.97, 1.0])
-		texture.gradient.colors = PackedColorArray([clear, edge, Color.WHITE, Color.WHITE, edge, clear])
-	else:
-		texture.gradient.offsets = PackedFloat32Array([0.96, 1.0])
-		texture.gradient.colors = PackedColorArray([Color.WHITE, clear])
+	texture.gradient.offsets = PackedFloat32Array([0.96, 1.0])
+	texture.gradient.colors = PackedColorArray([Color.WHITE, clear])
 	texture.fill = GradientTexture2D.FILL_RADIAL
 	texture.fill_from = Vector2(0.5, 0.5)
 	texture.fill_to = Vector2(1, 0.5)
@@ -99,9 +87,6 @@ func height(u: Spirit) -> float:
 
 func refresh(fraction: float) -> void:
 	alpha = fraction
-	for i in range(selected.size() - 1, -1, -1):
-		if selected[i].hp <= 0:
-			selected.remove_at(i)
 	while not flashes.is_empty() and flashes[0][4] + 0.3 <= game.elapsed:
 		flashes.pop_front()
 	queue_redraw()
@@ -138,17 +123,9 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, radius, SHADE)
 		draw_arc(Vector2.ZERO, radius, 0, TAU, 64, color if h.hp > 0 else Color.DIM_GRAY, 2.5, true)
 		draw_arc(Vector2.ZERO, radius * 0.94, 0, TAU, 64, CANDLE, 1.0, true)
-		if h.id == 0 and base_selected:
-			draw_arc(Vector2.ZERO, radius * 1.11, 0, TAU, 64, Color.WHITE, 2, true)
 		draw_set_transform(Vector2.ZERO)
 		if h.hp > 0:
 			visible_bases.append(h)
-
-	var ring := Vector2(1, 0.48) * scale_px * 2.1
-	for u in selected:
-		var point := foot(u)
-		if screen.grow(ring.x).has_point(point):
-			draw_texture_rect(ring_texture, Rect2(point - ring / 2, ring), false)
 
 static func well_color(well: Field.Well) -> Color:
 	if well.owner == Field.Well.CONTESTED:
@@ -269,7 +246,7 @@ func _paint_details() -> void:
 	for point in depth:
 		var u := visible_units[int(point.z)]
 		var health := game.houses[u.team].vitality()
-		if u.hp < health or (u.team == 0 and u in selected):
+		if u.hp < health:
 			var bar := Rect2(point.y - 12, point.x - px * 1.18, 24, 3)
 			details.draw_rect(bar.grow(1), Color("1f1211"))
 			bar.size.x *= u.hp / health
@@ -288,11 +265,9 @@ func _paint_details() -> void:
 	if me.rally != me.home:
 		var p := pos(me.rally)
 		details.draw_line(p, p + Vector2.UP * 38, Color.WHITE, 2.0)
-		var flag: Color = MOVE_COLOR if me.rally_order == Battle.Order.MOVE_ONLY else PALETTE[0]
-		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], flag)
+		details.draw_colored_polygon([p + Vector2(0,-38),p + Vector2(24,-32),p + Vector2(0,-23)], PALETTE[0])
 	if game.elapsed - order_time < 0.7:
-		var ring := MOVE_COLOR if last_command == Battle.Order.MOVE_ONLY else CANDLE
-		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, ring, 2.5, true)
+		details.draw_arc(pos(order_at), 8 + (game.elapsed - order_time) * 28, 0, TAU, 36, CANDLE, 2.5, true)
 
 func _label(font: Font, at: Vector2, caption: String, color: Color) -> void:
 	details.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 5, Color("191313"))

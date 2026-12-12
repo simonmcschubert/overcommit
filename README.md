@@ -2,7 +2,7 @@
 
 An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. The last sanctuary standing wins.
 
-![Red spirits contest a gold ring on one shore while two take the short route to the rival sanctuary](docs/battle.png)
+![Red spirits defend a gold ring while one takes the short route to the rival sanctuary](docs/battle.png)
 
 ## Play
 
@@ -46,26 +46,19 @@ Rivals draw a personality each match. **Aggressive** rivals attack early, **Defe
 
 ## Command the spirits
 
-Point at the battlefield or minimap and press a number to send spirits immediately. These orders work with or without a selection and leave your selection and rally point intact.
+Point at the battlefield or minimap and press a key. You can also click a command, then left-click a destination. The buttons show how many spirits will go. Spirits fight nearby enemies along the way and continue toward the destination.
 
-- **1 Push** sends everyone at home.
-- **2 Send half** sends half the spirits at home, rounded up.
-- **3 Surge** sends everyone at home and draws from every gold ring, leaving one spirit at each occupied ring.
-- **4 All in** sends every spirit, including guards and those already fighting.
+- **1 Send one** sends one spirit from home. Try it on an empty gold ring.
+- **2 Send half** sends half the spirits ready at home, rounded up.
+- **3 Send all** sends everyone ready at home.
+- **4 All in** sends every spirit on the map, including ring guards.
+- **R Regroup** redirects the whole army except one guard at each ring you occupy, even if contested.
+- **C Rally** sends newly spawned spirits to the pointer. Aim at home to reset the rally point.
+- **X Retreat** immediately brings everyone home without stopping to fight and resets the rally point.
 
-With nothing selected, **right click** uses Push. Click a numbered button to choose a different order for the next right click. The highlighted movement mode applies to both methods.
+To split your army, press **2** at one destination and **3** at another. Spirits already leaving home keep their orders.
 
-- **WASD** pans. **Space** returns to the red base.
-- **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **Shift + 1–3** selects it.
-- **Alt + 1–6** buys one level in Manual or queues the next purchase in auto-buy, from left to right.
-- **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
-- **R** moves selected spirits to the pointer without fighting until they arrive.
-- The **Advance**, **Attack-move** and **Move only** buttons change the order for right clicks. **Shift + right click** moves without fighting for one order.
-- **C** sets a rally point at the pointer without needing a selection. New spirits attack-move there, even if **Move only** is selected. Spirits already on the field keep their orders.
-- You can also select the red base and right click to set a rally point. Use **Move only** or **Shift + right click** to have new spirits skip fights on the way.
-- **X** recalls every spirit and resets the rally point. By default, new spirits defend home.
-- On the minimap, left click or drag to pan. Use **E**, **R**, **C** or right click to give orders. All teams can see the whole battlefield.
-- **Esc** pauses. **F11** toggles fullscreen.
+Use **WASD** or click and drag the minimap to pan. **Space** centers the view on home. All teams can see the whole battlefield. **Esc** cancels a pending command, otherwise it pauses or resumes. **F11** toggles fullscreen.
 
 ### Read the minimap
 
@@ -75,7 +68,7 @@ Gold rings are free to claim. A colored ring belongs to that army, a check marks
 
 Arrows show raids heading for home. The minimap times the next arrival. The warnings at the top right list each rival's force and estimated arrival time, including movement speed and planned detours. Fighting can delay arrival.
 
-Spirits avoid cliffs and deep water. All other ground has equal movement speed. Idle spirits and those on attack-move spot enemies up to **8.25 map units** away along a clear line, enough to cover a gold ring or a mountain pass. They close to melee range to strike. After chasing for 6 units without landing a hit, they briefly return to their orders.
+Spirits avoid cliffs and deep water. All other ground has equal movement speed. Unless retreating, spirits spot enemies up to **8.25 map units** away along a clear line, enough to cover a gold ring or a mountain pass. They close to melee range to strike. After chasing for 6 units without landing a hit, they briefly return to their orders.
 
 Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The arc of candles shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
 

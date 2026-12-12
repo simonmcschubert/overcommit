@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Order = Battle.Order
+const Dispatch = Battle.Dispatch
 const Stat = House.Stat
 const Build = House.Build
 
@@ -40,8 +41,8 @@ func _run() -> void:
 	_builds()
 	_upgraded_combat()
 	_commands()
-	_move_only()
-	_shortcuts()
+	_retreat()
+	await _command_buttons()
 	_auto_attack()
 	_fight()
 	_endings()
@@ -154,7 +155,6 @@ func _unit_types() -> void:
 	check(main.ui.unit_type == UnitArt.Type.SUN_GATE, "A new profile starts with Sun Gate")
 	check(UnitArt.from_setting("unknown") == UnitArt.Type.SUN_GATE, "Unknown unit types fall back to Sun Gate")
 	main.start()
-	main._action("all")
 	main._action("pause")
 	main._action("settings")
 	await process_frame
@@ -171,7 +171,7 @@ func _unit_types() -> void:
 		click.position = main.ui.buttons[id].get_center()
 		main._input(click)
 		check(main.board.type_for(0) == i, "Clicking %s changes the player army" % id)
-		check(main.board.selected == army and main.game.elapsed == 0, "Switching keeps the paused selection")
+		check(main.game.houses[0].army == army and main.game.elapsed == 0, "Switching keeps the paused army")
 		check(main.board.type_for(1) == 1, "Switching leaves the rival unchanged")
 	main.free()
 	var fresh := preload("res://game/main.gd").new()
@@ -266,7 +266,7 @@ func _formation() -> void:
 	for h in sim.houses:
 		if h.home.distance_to(me.home) > goal.distance_to(me.home):
 			goal = h.home
-	sim.order(me.army, goal, Order.MOVE_ONLY)
+	sim.order(me.army, goal)
 	var detours := 0
 	for i in me.army.size():
 		var u := me.army[i]
@@ -305,12 +305,11 @@ func _economy() -> void:
 	var h := sim.houses[0]
 	check(not h.buy(1), "No overdrafts")
 	h.rally = h.home + Vector2.RIGHT * 7
-	h.rally_order = Order.MOVE_ONLY
 	for i in 51:
 		sim.tick()
 	check(h.army.size() == 6 and is_equal_approx(h.gold, 5.1), "Spawning and income")
 	check(h.army.back().destination.distance_to(h.rally) < 1.5, "New unit follows rally")
-	check(h.army.back().move_only, "Rally retains move-only order")
+	check(not h.army.back().retreating, "Reinforcements can fight on the way")
 	h.gold = 18.5
 	h.army[0].hp -= 10
 	check(h.buy(Stat.HEALTH, House.BATCH), "Buy a partial batch")
@@ -428,7 +427,7 @@ func _upgraded_combat() -> void:
 		h.gold = h.cost(stat, 100)
 		h.buy(stat, 100)
 	u.pos = h.home
-	sim.order([u], h.home + Vector2.RIGHT * 6, Order.MOVE_ONLY)
+	sim.order([u], h.home + Vector2.RIGHT * 6)
 	sim._act(u, h)
 	check(is_equal_approx(u.pos.distance_to(h.home), Battle.SPEED * Battle.DT), "Movement speed stays fixed")
 	enemy.pos = u.pos + Vector2.RIGHT * 2
@@ -565,16 +564,23 @@ func _dispatch() -> void:
 	var scout: Spirit = h.army.back()
 	scout.pos = sim.houses[1].home
 	sim._update_wells()
-	var push := sim.dispatch_group(Battle.Dispatch.PUSH)
-	check(push == h.army.slice(0, 5), "Push takes everyone at home and leaves all rings")
-	check(sim.dispatch_group(Battle.Dispatch.HALF).size() == 3, "Send half rounds up")
-	var surge := sim.dispatch_group(Battle.Dispatch.SURGE)
-	check(surge.size() == 8 and scout not in surge, "Surge takes home and ring reserves only")
-	sim.order(h.army, scout.pos)
-	sim.dispatch(Battle.Dispatch.SURGE, h.home, Order.ADVANCE)
+	var available := sim.forces()
+	check(available.home == h.army.slice(0, 5), "Home orders leave the rings and scout alone")
+	check(available.group(Dispatch.HALF).size() == 3, "Send half rounds up")
+	check(available.group(Dispatch.ALL_IN) == h.army, "All in includes the guards and scout")
+	check(sim.dispatch(Dispatch.ONE, rings[0].center) == 1, "Send just one spirit")
+	check(sim.dispatch(Dispatch.HALF, rings[1].center) == 2, "Half uses the remaining four")
+	check(sim.dispatch(Dispatch.HOME, rings[2].center) == 2, "Send the last two without waiting for movement")
+	check(rings[0].contains(h.army[0].destination) and rings[1].contains(h.army[1].destination),
+		"Rapid orders do not redirect departing spirits")
+	check(sim.dispatch(Dispatch.ONE, scout.pos) == 0, "An empty home sends nobody")
+	sim.dispatch(Dispatch.ALL_IN, scout.pos)
+	check(sim.dispatch(Dispatch.REGROUP, h.home) == 9, "Regroup redirects fighters as well as home and ring reserves")
+	check(scout.destination.distance_to(h.home) < 3, "Regroup redirects the scout")
+	check(sim.forces().home.size() == 5 and sim.dispatch(Dispatch.ONE, scout.pos) == 1,
+		"Spirits regrouping inside home can be sent again immediately")
 	for well in rings.slice(0, 3):
-		check(h.army.filter(func(u): return well.contains(u.destination)).size() == 1, "One stays even at a contested ring")
-	check(sim.dispatch_group(Battle.Dispatch.ALL_IN) == h.army, "All in takes guards and scouts too")
+		check(h.army.filter(func(u): return well.contains(u.destination)).size() == 1, "Keep one guard even at a contested ring")
 
 func _auto_upgrades() -> void:
 	var main := preload("res://game/main.gd").new()
@@ -690,7 +696,6 @@ func _upgrade_shortcuts() -> void:
 	main.start()
 	var h := main.game.houses[0]
 	h.gold = 1000
-	main._action("all")
 	var event := InputEventKey.new()
 	event.pressed = true
 	event.alt_pressed = true
@@ -698,7 +703,7 @@ func _upgrade_shortcuts() -> void:
 		event.keycode = KEY_1 + i
 		main._input(event)
 		check(h.levels[i] == 1, "Alt + %d buys the matching upgrade" % (i + 1))
-	check(main.board.selected == h.army, "Upgrading preserves the selected spirits")
+	check(main.game.forces().home == h.army, "Upgrading never sends spirits")
 	event.echo = true
 	main._input(event)
 	check(h.levels[Stat.CRIT] == 1, "Holding a shortcut does not repeat the purchase")
@@ -731,15 +736,16 @@ func _commands() -> void:
 	enemy = other.army[0]
 	enemy.pos = u.pos + Vector2.RIGHT
 	var target := u.pos - Vector2.RIGHT * 6
+	u.cooldown = 0
 	sim.order([u], target)
 	sim.tick()
-	check(u.pos.x < u.previous.x and enemy.hp == 60, "New movement disengages")
+	check(u.cooldown > 0 and enemy.hp < 60, "New orders engage nearby enemies immediately")
 	h.rally = target
 	sim.recall_all(h)
-	check(h.rally == h.home and u.move_only, "Retreat overrides rally")
+	check(h.rally == h.home and u.retreating, "Retreat overrides rally")
 	for i in 60:
 		sim.tick()
-	check(not u.move_only and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
+	check(not u.retreating and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
 
 func _dispatch_keys() -> void:
 	var main := preload("res://game/main.gd").new()
@@ -750,44 +756,51 @@ func _dispatch_keys() -> void:
 	seed(414)
 	main.start()
 	var h := main.game.houses[0]
-	var u := h.army[0]
 	var key := InputEventKey.new()
 	key.pressed = true
-	main.board.selected.assign([u])
 	var well := main.game.field.wells[0]
-	main.ui.minimap = Rect2(main.get_local_mouse_position() - main.game.houses[1].home, Field.SIZE)
+	var target := main.game.houses[1].home
+	# Place the minimap under the headless pointer at the chosen destination.
+	main.ui.minimap = Rect2(main.get_local_mouse_position() - target, Field.SIZE)
 	h.army[3].pos = well.center
 	h.army[4].pos = well.center
 	key.keycode = KEY_1
 	key.ctrl_pressed = true
 	main._input(key)
 	key.ctrl_pressed = false
-	for i in 4:
-		for spirit in h.army:
-			spirit.destination = spirit.pos
-			spirit.waypoints.clear()
-		key.keycode = KEY_1 + i
-		main._input(key)
-		var sent := h.army.filter(func(spirit): return spirit.destination.distance_to(main.game.houses[1].home) < 3)
-		check(sent.size() == [3,2,4,5][i], "Key %d orders at the minimap pointer" % (i + 1))
-		check(main.board.selected == [u], "Direct dispatch preserves selection")
-	main.board.selected.clear()
-	key.keycode = KEY_1
 	key.shift_pressed = true
 	main._input(key)
 	key.shift_pressed = false
-	check(main.board.selected == [u], "Ctrl saves and Shift recalls a group")
-	main.board.selected.clear()
-	h.army[1].waypoints.clear()
-	var click := InputEventMouseButton.new()
-	click.pressed = true
-	click.button_index = MOUSE_BUTTON_RIGHT
-	click.position = main.get_local_mouse_position()
-	main._input(click)
-	check(not h.army[1].waypoints.is_empty(), "Right click without a selection pushes from home")
+	check(main.game.forces().home.size() == 3, "Old group shortcuts do not send spirits")
+	for code in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R]:
+		for spirit in h.army:
+			spirit.destination = spirit.pos
+			spirit.waypoints.clear()
+		key.keycode = code
+		main._input(key)
+		var sent := h.army.filter(func(spirit): return spirit.destination.distance_to(target) < 3)
+		var expected := {KEY_1: 1, KEY_2: 2, KEY_3: 3, KEY_4: 5, KEY_R: 4}
+		check(sent.size() == expected[code], "Send at the minimap pointer with " + OS.get_keycode_string(code))
+	var destination := h.army[0].destination
+	var rally := well.center
+	main.ui.minimap = Rect2(main.get_local_mouse_position() - rally, Field.SIZE)
+	key.keycode = KEY_C
+	main._input(key)
+	check(h.rally.is_equal_approx(rally) and h.army[0].destination == destination, "C only changes future orders")
+	main.game._spawn(h)
+	var recruit: Spirit = h.army.back()
+	var enemy := main.game.houses[1].army[0]
+	enemy.pos = recruit.pos + Vector2.RIGHT
+	main.game.tick()
+	check(recruit.destination.distance_to(rally) < 1.5 and recruit.cooldown > 0, "Reinforcements fight on the way to the rally")
+	key.keycode = KEY_X
+	main._input(key)
+	check(h.rally == h.home, "X resets rally")
+	for spirit in h.army:
+		check(spirit.retreating and spirit.destination.distance_to(h.home) < 5, "X recalls everyone")
 	main.free()
 
-func _shortcuts() -> void:
+func _command_buttons() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
 	main.sounds.enabled = false
@@ -795,91 +808,58 @@ func _shortcuts() -> void:
 	main.size = Vector2(1440, 960)
 	seed(414)
 	main.start()
+	await process_frame
+	var ui := main.ui
 	var h := main.game.houses[0]
-	var u := h.army[0]
-	var enemy := main.game.houses[1].army[0]
-	var key := InputEventKey.new()
-	key.pressed = true
-	key.keycode = KEY_Q
-	main._input(key)
-	check(main.board.selected == h.army, "Q selects the entire army")
-
-	main.board.selected.assign([u])
-	h.army.resize(2)
-	h.army[1].pos = h.home + Vector2.UP * 8
-	u.pos = h.home.round()
-	var target := u.pos + Vector2.DOWN * 7
-	# Place the minimap under the headless pointer at the chosen destination.
-	main.ui.minimap = Rect2(main.get_local_mouse_position() - target, Field.SIZE)
-	h.rally = target
-	enemy.pos = u.pos + Vector2.DOWN * 2
-	key.keycode = KEY_E
-	main._input(key)
-	main.game.tick()
-	check(u.destination.is_equal_approx(target) and u.cooldown > 0, "E attacks immediately on the way to the pointer")
-	var hp := enemy.hp
-	key.keycode = KEY_R
-	main._input(key)
-	for i in 28:
-		main.game.tick()
-	check(u.pos.is_equal_approx(target) and enemy.hp == hp, "R moves to the pointer without fighting")
-	check(h.rally == target and h.army[1].waypoints.is_empty(), "R leaves the rally and unselected spirits alone")
-	enemy.pos = target + Vector2.RIGHT * 2
-	main.game.tick()
-	check(u.cooldown > 0, "Spirits fight again after arriving")
-	key.keycode = KEY_X
-	main._input(key)
-	check(h.rally == h.home and h.rally_order == Order.ATTACK_MOVE, "X resets rally")
-	for spirit in h.army:
-		check(spirit.move_only and spirit.destination.distance_to(h.home) < 5, "X recalls everyone")
-
 	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_RIGHT
-	click.position = main.ui.minimap.get_center()
+	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
+	for id in ["1", "2", "3", "4", "R", "C", "X"]:
+		check(ui.buttons.has(id), "Order button for " + id)
+	click.position = ui.buttons["1"].get_center()
 	main._input(click)
-	check(u.disengage > 0, "Right click defaults to advance")
-	main._action("attack_move")
+	check(ui.pending == "1" and main.game.forces().home.size() == 5, "A button waits for a destination")
+	click.position = ui.minimap.get_center()
+	click.button_index = MOUSE_BUTTON_RIGHT
 	main._input(click)
-	check(not u.move_only and u.disengage == 0, "Selected attack-move engages immediately")
-	click.shift_pressed = true
+	check(ui.pending == "1" and main.game.forces().home.size() == 5, "Right click does nothing")
+	click.button_index = MOUSE_BUTTON_LEFT
 	main._input(click)
-	check(u.move_only and main.board.command == Order.ATTACK_MOVE, "Shift moves only once")
-	main._action("move_only")
-	click.shift_pressed = false
+	var at := main.game.field.open_point(Field.SIZE / 2)
+	check(not main.panning and ui.pending == "" and h.army[0].destination.is_equal_approx(at),
+		"Left click on the minimap sends once without panning")
 	main._input(click)
-	check(u.move_only, "Move-only button applies to right clicks")
-	main.board.base_selected = true
-	main.board.selected.clear()
+	check(main.panning and main.game.forces().home.size() == 4, "The next minimap click pans again")
+	click.pressed = false
 	main._input(click)
-	check(h.rally_order == Order.MOVE_ONLY, "Rally uses selected order")
-	main._input(key)
-	check(h.rally == h.home and h.rally_order == Order.ATTACK_MOVE, "Retreat clears move-only rally")
-
-	main._action("all")
-	var destination := u.destination
-	key.keycode = KEY_C
-	main._input(key)
-	check(h.rally.is_equal_approx(target) and h.rally_order == Order.ATTACK_MOVE, "C sets an attack-move rally at the pointer")
-	check(main.board.selected == h.army and u.destination == destination and main.board.command == Order.MOVE_ONLY,
-		"C preserves selection, current orders and right-click mode")
-	main.game._spawn(h)
-	var recruit: Spirit = h.army.back()
-	enemy.pos = recruit.pos + Vector2.RIGHT
-	main.game.tick()
-	check(recruit.destination.distance_to(target) < 1.5 and recruit.cooldown > 0,
-		"New spirits fight immediately on the way to the rally even in Move only mode")
-
-	var wheel := InputEventMouseButton.new()
-	wheel.pressed = true
+	click.pressed = true
+	click.position = ui.buttons["R"].get_center()
+	main._input(click)
+	click.position = main.size / 2
+	main._input(click)
+	check(ui.pending == "" and main.game.forces().home.is_empty(), "Regroup works on the battlefield")
+	click.position = ui.buttons["C"].get_center()
+	main._input(click)
+	var cancel := InputEventKey.new()
+	cancel.pressed = true
+	cancel.keycode = KEY_ESCAPE
+	main._input(cancel)
+	check(ui.pending == "" and ui.mode == GameUI.Mode.PLAY, "Escape cancels targeting")
+	main._input(click)
+	click.position = ui.minimap.get_center()
+	main._input(click)
+	check(h.rally.is_equal_approx(at), "Rally button sets a destination")
+	click.position = ui.buttons["X"].get_center()
+	main._input(click)
+	check(h.rally == h.home and h.army[0].retreating and ui.pending == "", "Retreat button acts immediately")
 	var width := main.board.ground.zoom_width
 	for button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		wheel.button_index = button
-		main._input(wheel)
+		click.button_index = button
+		main._input(click)
 		check(main.board.ground.zoom_width == width, "Wheel input leaves the view unchanged")
 	main.free()
 
-func _move_only() -> void:
+func _retreat() -> void:
 	var sim := Battle.new(8, 144)
 	var h := sim.houses[0]
 	var other := sim.houses[1]
@@ -890,10 +870,10 @@ func _move_only() -> void:
 	sim._index(enemy)
 	var target := other.home + Vector2.RIGHT * 3
 	sim.order([u], target)
-	sim.order([u], target, Order.MOVE_ONLY)
+	sim._order(u, target, Order.RETREAT)
 	for i in 44:
 		sim._act(u, h)
-	check(u.pos == target and not u.move_only, "Move only lasts until arrival")
+	check(u.pos == target and not u.retreating, "Retreat lasts until arrival")
 	check(enemy.hp == 60 and other.shield == House.MAX_SHIELD, "Bypass both bases and enemies")
 	sim._act(u, h)
 	check(enemy.hp == 50, "Guard on arrival")
@@ -905,14 +885,14 @@ func _move_only() -> void:
 	var barrier := sim.field.barriers[0]
 	var offset := Vector2.RIGHT * (barrier.radii.x + 1)
 	u.pos = barrier.center - offset
-	sim.order([u], barrier.center + offset, Order.MOVE_ONLY)
-	check(u.waypoints.size() > 1, "Move-only detour")
+	sim._order(u, barrier.center + offset, Order.RETREAT)
+	check(u.waypoints.size() > 1, "Retreat detour")
 	for i in 150:
 		if u.waypoints.is_empty():
 			break
-		check(u.move_only, "Keep move-only across waypoints")
+		check(u.retreating, "Keep retreating across waypoints")
 		sim._act(u, h)
-	check(u.pos == u.destination and not u.move_only, "Finish detour")
+	check(u.pos == u.destination and not u.retreating, "Finish detour")
 
 func _auto_attack() -> void:
 	var sim := Battle.new(2, 781)
