@@ -23,13 +23,13 @@ const STONE_DAMAGE := 0.30
 const BIN := 6.0
 const Stat = House.Stat
 const Style = House.Style
-# Each personality can survive the opening fights, then specializes.
-const BUILDS := [
-	[Stat.HEALTH, Stat.ATTACK, Stat.SPAWN, Stat.CRIT, Stat.ATTACK],
-	[Stat.HEALTH, Stat.SPAWN, Stat.ATTACK, Stat.HEALTH, Stat.SPAWN, Stat.CRIT],
-	[Stat.HEALTH, Stat.SPAWN, Stat.ATTACK, Stat.SPAWN, Stat.CRIT],
-	[Stat.HEALTH, Stat.MOVE, Stat.ATTACK, Stat.SPAWN, Stat.CRIT],
-]
+const Build = House.Build
+const STYLE_BUILDS := {
+	Style.AGGRESSIVE: [Build.BRAWLER, Build.SUSTAINED],
+	Style.DEFENSIVE: [Build.TANK],
+	Style.EXPANSIONIST: [Build.SWARM],
+	Style.OPPORTUNIST: [Build.BURST, Build.BALANCED],
+}
 
 class Threat:
 	var count := 0
@@ -61,6 +61,8 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 			if styles.is_empty():
 				styles = Style.values()
 			house.style = styles.pop_at(rng.randi_range(0, styles.size() - 1))
+			var choices: Array = STYLE_BUILDS[house.style]
+			house.set_build(choices[rng.randi_range(0, choices.size() - 1)])
 		houses.append(house)
 		house.think = rng.randf_range(0.0, 1.0)
 		for j in 5:
@@ -154,7 +156,7 @@ func _update_incoming() -> void:
 					distance += from.distance_to(u.waypoints[i])
 					from = u.waypoints[i]
 			distance += from.distance_to(houses[0].home)
-			var eta := maxf(0, distance - SIEGE_REACH) / (SPEED * (1.0 + h.bonus(Stat.MOVE)))
+			var eta := maxf(0, distance - SIEGE_REACH) / SPEED
 			if eta < wave.eta:
 				wave.eta = eta
 				wave.front = u.pos
@@ -188,7 +190,7 @@ func _update_wells() -> void:
 
 func _economy(h: House) -> void:
 	h.gold += h.income() * DT
-	h.auto_buy(elapsed)
+	h.auto_buy()
 	h.since_hit += DT
 	if h.since_hit >= House.RECHARGE_DELAY:
 		h.shield = minf(House.MAX_SHIELD, h.shield + House.RECHARGE_RATE * DT)
@@ -233,7 +235,7 @@ func _act(u: Spirit, h: House) -> void:
 		u.cooldown -= DT
 	u.disengage -= DT
 	u.chase_delay -= DT
-	var step := SPEED * (1.0 + h.bonus(Stat.MOVE)) * DT
+	var step := SPEED * DT
 	if u.move_only or u.disengage > 0:
 		_advance(u, step)
 		return
@@ -288,13 +290,15 @@ func _act(u: Spirit, h: House) -> void:
 			can_hit = objective.attackers <= MAX_SIEGE
 		if u.cooldown <= 0.00001 and can_hit:
 			var critical := rng.randf() < h.bonus(Stat.CRIT)
-			var damage := 20.0 if critical else 10.0
+			var damage := 10.0 * (1.0 + h.bonus(Stat.DAMAGE)) * (2 if critical else 1)
 			u.cooldown += 1.0 / (1.0 + h.bonus(Stat.ATTACK))
 			u.cooldown = maxf(u.cooldown, 0.1)
 			struck.emit(u.pos, to, h.id, critical)
 			if closest:
 				closest.hp -= damage
-				if closest.hp <= 0:
+				# Fractional damage can leave rounding dust on a lethal hit.
+				if closest.hp <= 0.000001:
+					closest.hp = 0.0
 					h.kills += 1
 			else:
 				_siege(h, objective, damage * STONE_DAMAGE)
@@ -323,7 +327,11 @@ func tick() -> void:
 			if h.think <= 0:
 				h.think = 1.5
 				_bot(h)
+		var healing := h.bonus(Stat.REGEN) * DT
+		var max_hp := h.vitality()
 		for u in h.army:
+			if healing > 0 and u.hp > 0:
+				u.hp = minf(max_hp, u.hp + healing)
 			var key := Vector2i(u.pos / BIN)
 			if not nearby.has(key):
 				nearby[key] = []
@@ -366,10 +374,6 @@ func _patrol(h: House) -> void:
 
 func _bot(h: House) -> void:
 	var style := h.style
-	var build: Array = BUILDS[style]
-	var purchases := h.total_levels()
-	while h.buy(build[purchases % build.size()]):
-		purchases += 1
 	var pressure := 0
 	var target := -1
 	var best := INF

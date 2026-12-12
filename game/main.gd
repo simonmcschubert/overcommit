@@ -89,13 +89,14 @@ func _key(event: InputEventKey) -> void:
 	elif key == KEY_ESCAPE:
 		match ui.mode:
 			Mode.PLAY: _action("pause")
+			Mode.CUSTOM: _action("cancel_build")
 			Mode.PAUSE: _action("primary")
 			Mode.HELP, Mode.SETTINGS: _action("back")
 			Mode.RESULTS: _action("quit")
 	elif key == KEY_ENTER and ui.mode in [Mode.TITLE, Mode.PAUSE, Mode.RESULTS]:
 		_action("primary")
 	elif ui.mode == Mode.PLAY:
-		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_5:
+		if event.get_modifiers_mask() == KEY_MASK_ALT and key >= KEY_1 and key <= KEY_6:
 			_action("buy" + str(key - KEY_1))
 			return
 		match key:
@@ -185,6 +186,11 @@ func _action(id: String, shift := false) -> void:
 			game.recall_all(game.houses[0])
 			sounds.play(294)
 			ui.flash("Returning home   ·   Rally reset")
+		"cancel_build":
+			ui.mode = Mode.PLAY
+		"apply_build":
+			game.houses[0].set_build(House.Build.CUSTOM, ui.picks)
+			ui.mode = Mode.PLAY
 		_:
 			if id.begins_with("unit_"):
 				ui.unit_type = UnitArt.from_setting(id.trim_prefix("unit_"))
@@ -197,13 +203,26 @@ func _action(id: String, shift := false) -> void:
 				board.base_selected = false
 				board.dispatch = int(id.right(1)) as Battle.Dispatch
 				ui.flash("Right click to send   ·   " + Battle.DISPATCH_NAMES[board.dispatch])
-			elif id.begins_with("auto"):
-				if not game.houses[0].toggle_auto(int(id.right(1))):
-					ui.flash("Turn off one of your two auto upgrades first")
+			elif id.begins_with("build"):
+				var choice := int(id.right(1)) as House.Build
+				if choice == House.Build.CUSTOM:
+					ui.picks = game.houses[0].custom.duplicate()
+					ui.mode = Mode.CUSTOM
+				else:
+					game.houses[0].set_build(choice)
+			elif id.begins_with("pick"):
+				var stat := int(id.right(1))
+				if stat in ui.picks:
+					ui.picks.erase(stat)
+				else:
+					ui.picks.append(stat)
 			elif id.begins_with("buy"):
 				var stat := int(id.right(1))
 				var h := game.houses[0]
-				if h.buy(stat, House.BATCH if shift else 1):
+				if h.build != House.Build.MANUAL:
+					h.one_off = -1 if h.one_off == stat else stat
+					h.auto_buy()
+				elif h.buy(stat, House.BATCH if shift else 1):
 					sounds.play(784)
 				else:
 					ui.flash("Need %d gold for %s" % [h.price(stat), House.STATS[stat]], 1.2)

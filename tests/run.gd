@@ -2,6 +2,7 @@ extends SceneTree
 
 const Order = Battle.Order
 const Stat = House.Stat
+const Build = House.Build
 
 var failures := 0
 
@@ -63,6 +64,7 @@ func _difficulty() -> void:
 		main.ui.difficulty = level
 		main.start()
 		for h in main.game.houses:
+			h.set_build(Build.MANUAL)
 			check(h.army.size() == 5 and h.army[0].hp == 60, "Equal starting spirits")
 			var rate: int = 12 if h.id == 0 else [6, 9, 12, 15, 18][level]
 			for i in 600:
@@ -220,6 +222,7 @@ func _economy() -> void:
 	sim = Battle.new(2, 781)
 	var normal := sim.houses[0]
 	var fast := sim.houses[1]
+	fast.set_build(Build.MANUAL)
 	fast.gold = fast.cost(Stat.SPAWN, 20)
 	fast.buy(Stat.SPAWN, 20)
 	for i in 500:
@@ -232,6 +235,7 @@ func _army_limits() -> void:
 	var sim := Battle.new(2, 781, false, Battle.Difficulty.VERY_HARD)
 	sim.houses[1].levels[Stat.SPAWN] = 20
 	for h in sim.houses:
+		h.set_build(Build.MANUAL)
 		var full_step := Battle.DT / h.interval()
 		var rates := {150: 1.0, 151: 0.98, 175: 0.5, 199: 0.02}
 		for size: int in rates:
@@ -268,34 +272,34 @@ func _upgrade_prices() -> void:
 	h.gold = 14
 	check(h.buy(Stat.HEALTH, 2) and h.gold == 0 and h.price(Stat.HEALTH) == 8, "Price rises again after ten levels")
 
-	h.toggle_auto(Stat.HEALTH)
-	h.toggle_auto(Stat.SPAWN)
+	h.set_build(Build.CUSTOM, [Stat.HEALTH, Stat.SPAWN])
 	h.gold = 7
-	h.auto_buy(0)
+	h.auto_buy()
 	check(h.gold == 7 and h.priorities[0] == Stat.HEALTH, "Auto waits for its turn even if the other stat costs less")
 	h.gold += 1
-	h.auto_buy(1)
+	h.auto_buy()
 	check(h.levels[Stat.HEALTH] == 11 and h.gold == 0 and h.priorities[0] == Stat.SPAWN, "Auto pays the new price before alternating")
 
 	var bot := sim.houses[1]
-	bot.style = House.Style.OPPORTUNIST
+	bot.set_build(Build.TANK)
 	bot.levels[Stat.HEALTH] = 5
 	bot.gold = 6
-	sim._bot(bot)
+	bot.auto_buy()
 	check(bot.levels[Stat.HEALTH] == 5 and bot.gold == 6, "Bot saves for its next health upgrade")
 	bot.gold += 1
-	sim._bot(bot)
+	bot.auto_buy()
 	check(bot.levels[Stat.HEALTH] == 6 and bot.gold == 0, "Bot pays the same increased price")
 
 func _builds() -> void:
 	var sim := Battle.new(8, 765)
 	for h in sim.houses:
+		h.set_build(Build.MANUAL)
 		for i in 6000:
 			sim._economy(h)
-			# Spend ten minutes of passive income on one, two or all five stats.
-			var stat := h.id if h.id < 5 else h.total_levels() % (2 if h.id == 5 else 5)
+			# Spend ten minutes of passive income on one, two or all six stats.
+			var stat := h.id if h.id < 6 else h.total_levels() % (2 if h.id == 6 else 6)
 			h.buy(stat)
-		if h.id < 5:
+		if h.id < 6:
 			check(h.levels[h.id] == 54 and is_equal_approx(h.gold, 11), "Single-stat build")
 			h.gold = h.cost(h.id, 46)
 			h.buy(h.id, 46)
@@ -304,25 +308,25 @@ func _builds() -> void:
 			var start := fresh.bonus(h.id, 1)
 			check(is_equal_approx(fresh.bonus(h.id, 60), 60 * start), "Full value for the first 60 levels")
 			var next := h.bonus(h.id, 1) - h.bonus(h.id)
-			check(0 < next and next < start and start < 0.02, "Small, diminishing gains")
-		elif h.id == 5:
-			check(h.levels == [34, 33, 0, 0, 0] and is_equal_approx(h.gold, 6), "Dual focus")
+			check(0 < next and next < start and (h.id == Stat.REGEN or start < 0.02), "Small, diminishing gains")
+		elif h.id == 6:
+			check(h.levels == [34, 33, 0, 0, 0, 0] and is_equal_approx(h.gold, 6), "Dual focus")
 		else:
-			check(h.levels == [17, 17, 17, 16, 16] and is_equal_approx(h.gold, 3), "Balanced build")
-	check(sim.houses[4].bonus(Stat.CRIT, 1000) < 1.0, "Critical chance stays below 100%")
+			check(h.levels == [15, 15, 14, 14, 14, 14] and is_equal_approx(h.gold, 2), "Balanced build")
+	check(sim.houses[Stat.CRIT].bonus(Stat.CRIT, 1000) < 1.0, "Critical chance stays below 100%")
 
 func _upgraded_combat() -> void:
 	var sim := Battle.new(8, 536)
 	var h := sim.houses[0]
 	var u := h.army[0]
 	var enemy := sim.houses[1].army[0]
-	for stat in [Stat.MOVE, Stat.ATTACK, Stat.CRIT]:
+	for stat in [Stat.DAMAGE, Stat.ATTACK, Stat.CRIT]:
 		h.gold = h.cost(stat, 100)
 		h.buy(stat, 100)
 	u.pos = h.home
 	sim.order([u], h.home + Vector2.RIGHT * 6, Order.MOVE_ONLY)
 	sim._act(u, h)
-	check(u.pos.distance_to(h.home) > Battle.SPEED * Battle.DT, "Travel speed affects movement")
+	check(is_equal_approx(u.pos.distance_to(h.home), Battle.SPEED * Battle.DT), "Movement speed stays fixed")
 	enemy.pos = u.pos + Vector2.RIGHT * 2
 	enemy.hp = 5000
 	sim.nearby[Vector2i(enemy.pos / Battle.BIN)] = [enemy]
@@ -334,10 +338,34 @@ func _upgraded_combat() -> void:
 		sim._act(u, h)
 		if enemy.hp < before:
 			hits += 1
-		if before - enemy.hp == 20:
-			crits += 1
+			var damage := before - enemy.hp
+			check(damage == 18 or damage == 36, "Damage upgrades apply before critical hits")
+			if damage == 36:
+				crits += 1
 	check(hits > 20, "Attack speed increases sustained damage")
 	check(crits > 0 and crits < hits, "Critical chance doubles some hits")
+
+	sim = Battle.new(2, 123)
+	h = sim.houses[0]
+	h.levels[Stat.DAMAGE] = 20
+	u = h.army[0]
+	u.pos = sim.houses[1].home
+	sim._act(u, h)
+	check(is_equal_approx(sim.houses[1].shield, 480 - 12 * Battle.STONE_DAMAGE), "Damage applies to sanctuaries")
+
+	sim = Battle.new(2, 123)
+	h = sim.houses[0]
+	h.levels[Stat.REGEN] = 20
+	u = h.army[0]
+	u.hp = 50
+	h.army[1].hp = 59.99
+	var dead := h.army[2]
+	dead.hp = 0
+	for i in 10:
+		sim.tick()
+	check(is_equal_approx(u.hp, 51.6), "Twenty levels regenerate 1.6 HP per second")
+	check(h.army[1].hp == h.vitality() and dead.hp == 0, "Healing respects max HP and cannot revive spirits")
+
 func _wells() -> void:
 	var sim := Battle.new(8, 781)
 	var h := sim.houses[0]
@@ -395,7 +423,9 @@ func _personalities() -> void:
 	for h: House in sim.houses.slice(1):
 		styles[h.style] = true
 		check(h.style == repeat.houses[h.id].style, "Map seed reproduces rival styles")
+		check(h.build == repeat.houses[h.id].build and h.build in Battle.STYLE_BUILDS[h.style], "Bots use seeded builds for their style")
 		h.gold = 6 * House.BASE_PRICE
+		sim._economy(h)
 		sim._bot(h)
 		var patrol := h.army.filter(func(u): return not u.waypoints.is_empty())
 		check(patrol.size() == (3 if h.style == House.Style.EXPANSIONIST else 2), "Expansionists send larger patrols")
@@ -431,25 +461,53 @@ func _dispatch() -> void:
 	check(sim.dispatch_group(Battle.Dispatch.ALL_IN) == h.army, "All in takes guards and scouts too")
 
 func _auto_upgrades() -> void:
-	var sim := Battle.new(2, 79)
-	var h := sim.houses[0]
-	h.gold = 4 * House.BASE_PRICE
-	sim.tick()
-	check(h.total_levels() == 0, "Manual purchasing by default")
-	h.toggle_auto(Stat.HEALTH)
-	h.toggle_auto(Stat.SPAWN)
-	check(not h.toggle_auto(Stat.MOVE), "Two auto upgrades at most")
-	for i in 25:
-		sim.tick()
-	check(h.levels == [0,2,1,0,0] and h.whole_gold() == 8, "Auto upgrades spend savings gradually and alternate")
-	h.toggle_auto(Stat.HEALTH)
-	for i in 10:
-		sim.tick()
-	check(h.levels == [0,2,2,0,0], "One active priority keeps buying")
-	h.toggle_auto(Stat.SPAWN)
-	for i in 60:
-		sim.tick()
-	check(h.total_levels() == 4 and h.buy(Stat.MOVE), "Turning off auto leaves gold for manual purchases")
+	var main := preload("res://game/main.gd").new()
+	main._ready()
+	main.sounds.enabled = false
+	main.start()
+	var h := main.game.houses[0]
+	h.gold = 30
+	main.game.tick()
+	check(h.total_levels() == 0 and h.next_stat() == -1, "Manual purchasing by default")
+	main._action("build1")
+	check(h.levels == [2,0,0,0,2,1] and h.next_stat() == Stat.CRIT, "Tank spends savings and rotates evenly")
+	main._action("build1")
+	check(h.next_stat() == Stat.CRIT, "Reselecting the active build preserves the next purchase")
+	main._action("buy3")
+	h.gold = 5.9
+	main.game.tick()
+	check(h.levels[Stat.DAMAGE] == 1 and h.next_stat() == Stat.CRIT, "One-off resumes the same turn")
+	main._action("buy2")
+	main._action("buy2")
+	check(h.one_off == -1, "Second click cancels the one-off")
+	main._action("buy1")
+	main._action("build2")
+	check(h.one_off == -1 and h.priorities == [Stat.HEALTH, Stat.SPAWN, Stat.CRIT], "Switching clears a pending override")
+	h.gold = 18
+	main.game.tick()
+	check(h.levels == [3,1,0,1,2,2], "Swarm only changes future purchases")
+	main._action("build7")
+	main._action("pick3")
+	main._action("pick0")
+	main._action("pick3")
+	main._action("cancel_build")
+	check(h.build == Build.SWARM and h.custom.is_empty(), "Cancel leaves the active cycle intact")
+	main._action("build7")
+	for stat in [4,2,1,0]:
+		main._action("pick" + str(stat))
+	h.gold = 30
+	main._action("apply_build")
+	check(h.build == Build.CUSTOM and h.custom == [4,2,1,0] and h.next_stat() == Stat.ATTACK, "Custom repeats the chosen order")
+	main._action("build0")
+	h.gold = 36
+	main.game.tick()
+	check(h.build == Build.MANUAL and h.whole_gold() == 36, "Manual stops spending")
+	main._action("build7")
+	check(main.ui.picks == [4,2,1,0], "Custom remembers the original order this match")
+	main._action("cancel_build")
+	main.start()
+	check(main.game.houses[0].build == Build.MANUAL and main.game.houses[0].custom.is_empty(), "New match resets auto-buy")
+	main.free()
 
 func _danger() -> void:
 	var sim := Battle.new(2, 414)
@@ -461,7 +519,8 @@ func _danger() -> void:
 	var wave := sim.incoming[rival.id]
 	check(wave.count == 5 and wave.eta > 0 and me.shield == House.MAX_SHIELD, "See the raid before the first hit")
 	rival.army[0].hp = 0
-	rival.levels[Stat.MOVE] = 50
+	rival.army[1].pos = me.home + Vector2.RIGHT * 6
+	rival.army[1].waypoints.clear()
 	sim.tick()
 	check(sim.incoming[rival.id].count == 4 and sim.incoming[rival.id].eta < wave.eta, "ETA and size update as a raid changes")
 	sim.recall_all(rival)
@@ -476,6 +535,7 @@ func _danger() -> void:
 	check(me.shield_status() == "Recharge in 15s", "A fresh hit resets the delay")
 
 func _upgrade_shortcuts() -> void:
+	check(House.STATS == ["Health", "Spawn rate", "Attack rate", "Damage", "Regeneration", "Crit chance"], "Six upgrades in shortcut order")
 	var main := preload("res://game/main.gd").new()
 	main._ready()
 	main.sounds.enabled = false
@@ -493,7 +553,7 @@ func _upgrade_shortcuts() -> void:
 	check(main.board.selected == h.army, "Upgrading preserves the selected spirits")
 	event.echo = true
 	main._input(event)
-	check(h.levels[4] == 1, "Holding a shortcut does not repeat the purchase")
+	check(h.levels[Stat.CRIT] == 1, "Holding a shortcut does not repeat the purchase")
 	h.gold = 31
 	main._action("buy0", true)
 	check(h.levels[0] == 6 and h.gold == 0, "Shift-click pays four times six plus seven")
