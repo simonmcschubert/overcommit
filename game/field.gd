@@ -4,6 +4,19 @@ extends RefCounted
 const SIZE := Vector2(132, 100)
 const MARGIN := Vector2(1, 1)
 const SIDES := 10
+const WELL_RADIUS := 3.5
+
+class Well:
+	const EMPTY := -1
+	const CONTESTED := -2
+	var center: Vector2
+	var owner := EMPTY
+
+	func _init(at: Vector2) -> void:
+		center = at
+
+	func contains(point: Vector2) -> bool:
+		return center.distance_squared_to(point) <= WELL_RADIUS * WELL_RADIUS
 
 # Rendering, navigation and attack checks share the same boundaries.
 class Barrier:
@@ -23,6 +36,7 @@ class Barrier:
 		return (start + t * d).length_squared() < 1.0
 
 var homes: Array[Vector2] = []
+var wells: Array[Well] = []
 var barriers: Array[Barrier] = []
 var graph := AStar2D.new()
 var phase: float
@@ -48,6 +62,18 @@ func _init(count: int, rng: RandomNumberGenerator) -> void:
 		homes[j] = homes[i]
 		homes[i] = temp
 
+	# Nearest neighbors share a well halfway between their sanctuaries.
+	for home in homes:
+		var nearest := INF
+		var midpoint: Vector2
+		for rival in homes:
+			var distance := home.distance_squared_to(rival)
+			if rival != home and distance < nearest:
+				nearest = distance
+				midpoint = (home + rival) / 2
+		if not wells.any(func(w: Well): return w.center.distance_to(midpoint) < 10):
+			wells.append(Well.new(midpoint))
+
 	for attempt in 400:
 		if barriers.size() >= 16:
 			break
@@ -64,6 +90,9 @@ func _init(count: int, rng: RandomNumberGenerator) -> void:
 func _fits(center: Vector2, radii: Vector2) -> bool:
 	for p in homes:
 		if ((center - p) / (radii + Vector2.ONE * 9)).length_squared() < 1.0:
+			return false
+	for well in wells:
+		if ((center - well.center) / (radii + Vector2.ONE * (WELL_RADIUS + 2))).length_squared() < 1.0:
 			return false
 	for obstacle in barriers:
 		if ((center - obstacle.center) / (radii + obstacle.radii + Vector2.ONE * 5)).length_squared() < 1.0:

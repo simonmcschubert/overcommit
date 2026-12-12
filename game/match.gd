@@ -85,8 +85,29 @@ func recall_all(h: House) -> void:
 	h.rally_order = Order.ATTACK_MOVE
 	order(h.army, h.home, Order.RETREAT)
 
+func _update_wells() -> void:
+	for h in houses:
+		h.well_guards.clear()
+	for well in field.wells:
+		well.owner = Field.Well.EMPTY
+		var guard: Spirit
+		for h in houses:
+			if h.hp <= 0:
+				continue
+			for u in h.army:
+				if u.hp > 0 and well.contains(u.pos):
+					well.owner = Field.Well.CONTESTED if guard else h.id
+					guard = u
+					break
+			if well.owner == Field.Well.CONTESTED:
+				break
+		if well.owner >= 0:
+			var guards := houses[well.owner].well_guards
+			if guards.size() < House.WELL_LIMIT:
+				guards[well] = guard
+
 func _economy(h: House) -> void:
-	h.gold += DT
+	h.gold += h.income() * DT
 	h.since_hit += DT
 	if h.since_hit >= 15:
 		h.shield = minf(House.MAX_SHIELD, h.shield + 48.0 * DT)
@@ -194,7 +215,6 @@ func _act(u: Spirit, h: House) -> void:
 			if closest:
 				closest.hp -= damage
 				if closest.hp <= 0:
-					h.gold += 2
 					h.kills += 1
 			else:
 				_siege(h, objective, damage * STONE_DAMAGE)
@@ -211,6 +231,7 @@ func tick() -> void:
 	if ended:
 		return
 	elapsed += DT
+	_update_wells()
 	nearby.clear()
 	for h in houses:
 		if h.hp <= 0:
@@ -239,6 +260,27 @@ func tick() -> void:
 			if h.army[i].hp <= 0:
 				h.army.remove_at(i)
 	ended = remaining == 1 or (not autopilot and houses[0].hp <= 0)
+
+func _patrol(h: House) -> void:
+	var held := h.well_guards.size()
+	if elapsed < h.next_patrol or held >= House.WELL_LIMIT or h.army.size() < 5 + 4 * held:
+		return
+	var target: Field.Well
+	for well in field.wells:
+		if well.owner == h.id:
+			continue
+		if not target or well.center.distance_squared_to(h.home) < target.center.distance_squared_to(h.home):
+			target = well
+	if not target:
+		return
+	var group: Array[Spirit] = []
+	for u in h.army:
+		if u.waypoints.is_empty() and u.pos.distance_squared_to(h.home) < 64:
+			group.append(u)
+			if group.size() == 2:
+				order(group, target.center, Order.ATTACK_MOVE)
+				h.next_patrol = elapsed + 40
+				return
 
 func _bot(h: House) -> void:
 	var style := h.id % 4
@@ -278,9 +320,12 @@ func _bot(h: House) -> void:
 			if u.pos.distance_squared_to(h.home) > 10 * 10:
 				_order(u, h.home + Vector2.from_angle(u.serial) * 3, Order.RETREAT)
 	if h.defending:
-		if pressure == 0:
+		# A lone guard at a nearby well should not keep the army home.
+		if pressure == 0 or (pressure < 3 and h.since_hit >= 5):
 			h.defending = false
 		return
+
+	_patrol(h)
 
 	if h.raid != -1 and houses[h.raid].hp <= 0:
 		h.raid = -1
@@ -294,7 +339,10 @@ func _bot(h: House) -> void:
 		h.reconsider = elapsed + 45
 	var group: Array[Spirit] = []
 	var reserve := int([3, 5, 2, 1][style]) if elapsed < 330 else 1
+	var sentries := h.well_guards.values()
 	for u in h.army:
+		if u in sentries:
+			continue
 		if reserve > 0 and u.pos.distance_squared_to(h.home) < 64:
 			reserve -= 1
 		elif u.waypoints.is_empty() and u.pos.distance_to(houses[h.raid].home) > 6:

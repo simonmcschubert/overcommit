@@ -15,6 +15,7 @@ const RUIN := preload("res://art/ruin.png")
 const CANDLE := Color("ffe596")
 const MOVE_COLOR := Color("86f7f6")
 const SHADE := Color(0.08, 0.045, 0.04, 0.48)
+const WELL_GOLD := Color("ffdb78")
 var game: Battle
 var ground: Terrain
 var selected: Array[Spirit] = []
@@ -90,6 +91,8 @@ func _draw() -> void:
 		if not b.lake and i % 4 == 1:
 			var width := scale_px * 5.6
 			draw_texture_rect(RUIN, Rect2(pos(b.center) - Vector2(width * 0.5, width * 0.96), Vector2(width, width * 0.667)), false)
+	for well in game.field.wells:
+		_draw_well(well, scale_px)
 	for h in game.houses:
 		var color: Color = PALETTE[h.id]
 		var at := pos(h.home)
@@ -112,6 +115,37 @@ func _draw() -> void:
 			if u in selected:
 				draw_arc(Vector2.ZERO, scale_px * 0.86, 0, TAU, 28, Color("fff7a4"), 2.2, true)
 			draw_set_transform(Vector2.ZERO)
+
+static func well_color(well: Field.Well) -> Color:
+	if well.owner == Field.Well.CONTESTED:
+		return Color.WHITE
+	return PALETTE[well.owner] if well.owner >= 0 else WELL_GOLD
+
+func _draw_well(well: Field.Well, scale_px: float) -> void:
+	var center := pos(well.center)
+	if not Rect2(Vector2.ZERO, size).grow(scale_px * 5).has_point(center):
+		return
+	var rim := PackedVector2Array()
+	for i in 48:
+		rim.append(pos(well.center + Vector2.from_angle(i * TAU / 48) * Field.WELL_RADIUS))
+	var color := well_color(well)
+	draw_colored_polygon(rim, Color(color, 0.15))
+	rim.append(rim[0])
+	draw_polyline(rim, Color("42240e"), 5, true)
+	draw_polyline(rim, color, 2.5, true)
+	for i in range(0, 48, 12):
+		draw_circle(rim[i], 5, Color("42240e"))
+		draw_circle(rim[i], 3, WELL_GOLD)
+	var font := ThemeDB.fallback_font
+	var label := "◆ +%.1f/s" % House.WELL_INCOME
+	if well.owner == Field.Well.CONTESTED:
+		label = "Contested"
+	elif well.owner >= 0 and not game.houses[well.owner].well_guards.has(well):
+		label = "At limit"
+	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 16
+	var at := rim[12] - Vector2(width / 2, 1)
+	draw_rect(Rect2(at, Vector2(width, 25)), Color("24140ce6"))
+	draw_string(font, at + Vector2(0, 18), label, HORIZONTAL_ALIGNMENT_CENTER, width, 16, WELL_GOLD)
 
 func on_hand(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width

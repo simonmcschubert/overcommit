@@ -4,6 +4,8 @@ extends RefCounted
 const MAX_HP := 960.0
 const MAX_SHIELD := 480.0
 const LIMIT := 50
+const WELL_LIMIT := 2
+const WELL_INCOME := 0.5
 const SPIRITS_PER_MINUTE := 12
 const PRICE := 6
 const BATCH := 5
@@ -19,6 +21,7 @@ var shield := MAX_SHIELD
 var since_hit := 100.0
 var gold := 0.0
 var base_spawn_rate := SPIRITS_PER_MINUTE
+var well_guards: Dictionary[Field.Well, Spirit] = {}
 var spawn := 0.0
 var rally: Vector2
 var rally_order := Battle.Order.ATTACK_MOVE
@@ -29,6 +32,7 @@ var attackers := 0
 var think := 0.0
 var raid := -1
 var next_wave := 0.0
+var next_patrol := 0.0
 var reconsider := 0.0
 var defending := false
 
@@ -51,6 +55,9 @@ func vitality() -> float:
 
 func interval() -> float:
 	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN))
+
+func income() -> float:
+	return 1.0 + WELL_INCOME * well_guards.size()
 
 func total_levels() -> int:
 	var total := 0
