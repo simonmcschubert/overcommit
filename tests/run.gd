@@ -17,6 +17,7 @@ func _run() -> void:
 	_bot_count()
 	_difficulty()
 	await _settings()
+	_battle_cursor()
 	_updates()
 	_navigation()
 	_economy()
@@ -91,6 +92,21 @@ func _settings() -> void:
 		main._input(event)
 		check(main.ui.mode == menu, "Escape returns to the menu that opened settings")
 	main.free()
+
+func _battle_cursor() -> void:
+	var ui := GameUI.new()
+	root.add_child(ui)
+	ui.mode = GameUI.Mode.PLAY
+	ui._process(0)
+	check(ui.mouse_default_cursor_shape == Control.CURSOR_CROSS, "Battlefield uses the battle cursor")
+	ui.buttons["pause"] = Rect2(ui.get_local_mouse_position(), Vector2(10, 10))
+	ui._process(0)
+	check(ui.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "Battle buttons keep the hand")
+	ui.buttons.clear()
+	ui.mode = GameUI.Mode.PAUSE
+	ui._process(0)
+	check(ui.mouse_default_cursor_shape == Control.CURSOR_ARROW, "Pausing restores the menu cursor")
+	ui.free()
 
 func _updates() -> void:
 	var path := "res://project.godot"
