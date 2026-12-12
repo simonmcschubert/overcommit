@@ -2,12 +2,12 @@ class_name GameUI
 extends Control
 
 enum Mode { TITLE, PLAY, PAUSE, HELP, RESULTS, SETTINGS }
-const GOLD := Color("e6be78")
-const LIGHT := Color("fff3db")
-const MUTED := Color("c2b49e")
-const DARK := Color("1b1716ed")
-const COVER := preload("res://art/moor.png")
 const BATTLE_CURSOR := preload("res://art/battle_cursor.svg")
+const GOLD := Color("ffd086")
+const LIGHT := Color("fff8eb")
+const MUTED := Color("bfc8d5")
+const DARK := Color("12233af5")
+const COVER := preload("res://art/salt_flats.webp")
 const SEND_HINTS := [
 	"All spirits at home",
 	"Half the spirits at home, rounded up",
@@ -31,7 +31,7 @@ const SHORTCUTS := [
 	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
 	["Click an upgrade", "Buy one level. Shift + click buys up to five."],
 	["Auto", "Choose up to two upgrades. Click again to stop."],
-	["Select the hand", "Right click to set a rally point for new spirits"],
+	["Select your base", "Right click to set a rally point for new spirits"],
 	["Minimap", "Pan with left click. All orders work here too."],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
@@ -40,6 +40,8 @@ var previous_mode := Mode.TITLE
 var game: Battle
 var board: Battlefield
 var profile := ConfigFile.new()
+var settings_path := "user://settings.cfg"
+var unit_type: int = UnitArt.Type.SUN_GATE
 var bots := 9:
 	set(value):
 		bots = clampi(value, 1, 11)
@@ -64,9 +66,11 @@ func _init() -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	Input.set_custom_mouse_cursor(BATTLE_CURSOR, Input.CURSOR_CROSS, Vector2(26, 26))
 	serif.font_names = PackedStringArray(["DejaVu Serif", "Liberation Serif", "Noto Serif"])
-	profile.load("user://settings.cfg")
+	profile.load(settings_path)
+	unit_type = UnitArt.from_setting(profile.get_value("settings", "unit_type", ""))
 	bots = profile.get_value("settings", "bots", bots)
 	difficulty = profile.get_value("settings", "difficulty", difficulty)
 	sound = profile.get_value("settings", "sound", true)
@@ -75,11 +79,12 @@ func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)
 
 func save() -> void:
+	profile.set_value("settings", "unit_type", UnitArt.NAMES[unit_type])
 	profile.set_value("settings", "bots", bots)
 	profile.set_value("settings", "difficulty", difficulty)
 	profile.set_value("settings", "sound", sound)
 	profile.set_value("settings", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
-	profile.save("user://settings.cfg")
+	profile.save(settings_path)
 
 func finish() -> void:
 	var win := game.houses[0].hp > 0
@@ -158,17 +163,17 @@ func _menu() -> void:
 		title = "Paused"
 	var extent := Vector2(556, 620 if mode == Mode.TITLE else 530)
 	var rect := Rect2(center - extent / 2, extent)
-	_panel(rect, Color("171313f2"), GOLD)
+	_panel(rect, DARK, GOLD)
 	var origin_y := rect.position.y + 60
 	var left := center.x - 206
 	var level: String = Battle.Difficulty.keys()[difficulty].capitalize()
-	var banner := "T H E    B E L L    S P I R I T S" if mode == Mode.TITLE else level.to_upper() + " DIFFICULTY"
+	var banner: String = UnitArt.NAMES[unit_type].to_upper() if mode == Mode.TITLE else level.to_upper() + " DIFFICULTY"
 	_text("✦    %s    ✦" % banner, Vector2(left, origin_y), 14, GOLD, 412)
 	_text(title, Vector2(center.x - 272,origin_y + 75), 55, LIGHT, 544, true)
 	if mode == Mode.RESULTS:
 		_text("%s   ·   %d spirits defeated   ·   Rank %d / %d" % [_clock(), game.houses[0].kills, 1 if result == "Victory" else game.remaining + 1, game.houses.size()], Vector2(left,center.y - 72), 18, LIGHT, 412)
 	elif mode == Mode.TITLE:
-		_text("Protect the sun. Be the last sanctuary standing.", Vector2(center.x - 255, origin_y + 115), 18, MUTED, 510)
+		_text("Be the last sanctuary standing on the salt flats.", Vector2(center.x - 255, origin_y + 115), 18, MUTED, 510)
 		_stepper(Vector2(left, origin_y + 144), "1 rival" if bots == 1 else "%d rivals" % bots, "minus", "plus")
 		_stepper(Vector2(left, origin_y + 202), "Difficulty   ·   " + level, "easier", "harder")
 		var rates := "Base spawn rate   ·   You %d/min   ·   Each rival %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
@@ -187,17 +192,47 @@ func _menu() -> void:
 	var stats := "Battles  %d     ·     Wins  %d     ·     Kills  %d" % [matches,wins,kills]
 	_text(stats, Vector2(left,rect.end.y - 34), 16, MUTED, 412)
 
+func _unit_choice(index: int, rect: Rect2) -> void:
+	var title: String = UnitArt.NAMES[index]
+	var id := "unit_" + title
+	buttons[id] = rect
+	var chosen := index == unit_type
+	var ink := Color("18263c")
+	var fill := Color("ffbfaa") if chosen else Color("f5e1ce")
+	if hovered == id:
+		fill = fill.lightened(0.18)
+	draw_rect(rect, fill)
+	var center := rect.get_center()
+	var base := Rect2(center + Vector2(-42,-86), Vector2(114,114))
+	var unit := Rect2(center + Vector2(-70,-12), Vector2(68,68))
+	draw_texture_rect(UnitArt.BASES[index], base, false)
+	if index == UnitArt.Type.BIG_SHADOW:
+		draw_texture_rect(UnitArt.WOLF, Rect2(unit.position + Vector2(-10,30), Vector2(78,42)), false, UnitArt.SHADE)
+		unit = unit.grow(-12)
+		unit.position += Vector2(27,-15)
+	draw_texture_rect(UnitArt.UNITS[index], unit, false)
+	_text(title, rect.position + Vector2(0,rect.size.y-18), 19, ink, rect.size.x)
+	if chosen:
+		draw_rect(rect.grow(3), GOLD, false, 3)
+		var mark := rect.position + Vector2(20,20)
+		draw_circle(mark, 13, ink, true, -1, true)
+		draw_polyline([mark + Vector2(-6,0), mark + Vector2(-2,4), mark + Vector2(6,-5)], LIGHT, 3, true)
+
 func _settings() -> void:
 	var center := size / 2
 	var left := center.x - 206
-	_panel(Rect2(center - Vector2(278,216), Vector2(556,432)), Color("171313f2"), GOLD)
-	_text("Settings", Vector2(left,center.y - 145),40,LIGHT,412,true)
-	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left,center.y - 106,200,50))
+	_panel(Rect2(center - Vector2(514,353), Vector2(1028,706)), DARK, GOLD)
+	_text("Settings", Vector2(left,center.y - 291),40,LIGHT,412,true)
+	_text("Unit type", center + Vector2(-472,-241),22,GOLD)
+	_text("Changes your army and base. All types play the same.", center + Vector2(-336,-241),18,MUTED)
+	for i in UnitArt.NAMES.size():
+		_unit_choice(i, Rect2(center + Vector2(-472 + i*192,-218), Vector2(176,198)))
+	_button("sound", "Sound   " + ("On" if sound else "Off"), Rect2(left,center.y + 20,200,50))
 	var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	_button("fullscreen", "Windowed" if fullscreen else "Fullscreen", Rect2(left+212,center.y - 106,200,50))
+	_button("fullscreen", "Windowed" if fullscreen else "Fullscreen", Rect2(left+212,center.y + 20,200,50))
 	var paused := previous_mode == Mode.PAUSE
 	var ready := updater.phase == GameUpdater.Phase.READY
-	var box := Rect2(left,center.y - 44,412,50)
+	var box := Rect2(left,center.y + 82,412,50)
 	if updater.busy():
 		_panel(box)
 		var bar := box.grow(-5)
@@ -211,19 +246,19 @@ func _settings() -> void:
 	else:
 		var label := "Update after battle" if paused else "Update and restart"
 		_button("update", "Cancel pending update" if ready else label, box)
-	_text(updater.build_label(), Vector2(left,center.y + 39),18,GOLD,412)
+	_text(updater.build_label(), Vector2(left,center.y + 165),18,GOLD,412)
 	var hint := "Restarts when you return to the main menu." if paused or ready else "Restarts only if a new build is available."
 	if not updater.busy() and updater.status != "":
 		hint = updater.status
-	_text(hint, Vector2(left,center.y + 72),16,MUTED,412)
+	_text(hint, Vector2(left,center.y + 198),16,MUTED,412)
 	if updater.phase != GameUpdater.Phase.INSTALLING:
-		_button("back", "Cancel" if updater.busy() else "Back", Rect2(left,center.y + 122,412,54), true)
+		_button("back", "Cancel" if updater.busy() else "Back", Rect2(left,center.y + 248,412,54), true)
 
 func _help() -> void:
 	var corner := size / 2 - Vector2(398,427)
-	_panel(Rect2(corner,Vector2(796,854)),Color("191415fc"),GOLD)
+	_panel(Rect2(corner,Vector2(796,854)),DARK,GOLD)
 	_text("How to play", corner + Vector2(0,66), 40, LIGHT,796,true)
-	_text("Destroy every other hand. Keep the red sanctuary alive.",corner + Vector2(0,108),20,GOLD,796)
+	_text("Destroy the other bases. Defend your red sanctuary.",corner + Vector2(0,108),20,GOLD,796)
 	for i in SHORTCUTS.size():
 		var p := corner + Vector2(46,141 + 25 * i)
 		_text(SHORTCUTS[i][0],p,18,GOLD)

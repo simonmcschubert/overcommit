@@ -17,6 +17,7 @@ func _run() -> void:
 	_bot_count()
 	_difficulty()
 	await _settings()
+	await _unit_types()
 	_battle_cursor()
 	_updates()
 	_navigation()
@@ -51,7 +52,7 @@ func _bot_count() -> void:
 func _difficulty() -> void:
 	var main := preload("res://game/main.gd").new()
 	main._ready()
-	main.bells.enabled = false
+	main.sounds.enabled = false
 	main.ui.bots = 2
 	check(main.ui.difficulty == Battle.Difficulty.NORMAL, "Default difficulty is Normal")
 	main.ui.difficulty = -1
@@ -73,7 +74,7 @@ func _difficulty() -> void:
 func _settings() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
-	main.bells.enabled = false
+	main.sounds.enabled = false
 	var event := InputEventKey.new()
 	event.pressed = true
 	for menu in [GameUI.Mode.TITLE, GameUI.Mode.PAUSE, GameUI.Mode.RESULTS]:
@@ -92,6 +93,44 @@ func _settings() -> void:
 		main._input(event)
 		check(main.ui.mode == menu, "Escape returns to the menu that opened settings")
 	main.free()
+
+func _unit_types() -> void:
+	var main := preload("res://game/main.gd").new()
+	var path := "user://test-army-%d.cfg" % OS.get_process_id()
+	main.ui.settings_path = path
+	root.add_child(main)
+	main.sounds.enabled = false
+	check(main.ui.unit_type == UnitArt.Type.SUN_GATE, "A new profile starts with Sun Gate")
+	check(UnitArt.from_setting("unknown") == UnitArt.Type.SUN_GATE, "Unknown unit types fall back to Sun Gate")
+	main.start()
+	main._action("all")
+	main._action("pause")
+	main._action("settings")
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var army := main.game.houses[0].army.duplicate()
+	var types := ["Sun Gate", "Big Shadow", "Uprooted", "Hole Thief", "Springheel"]
+	for i in types.size():
+		var id := "unit_" + str(types[i])
+		check(main.ui.buttons.has(id), "Settings offers " + id)
+		if not main.ui.buttons.has(id):
+			continue
+		click.position = main.ui.buttons[id].get_center()
+		main._input(click)
+		check(main.board.type_for(0) == i, "Clicking %s changes the player army" % id)
+		check(main.board.selected == army and main.game.elapsed == 0, "Switching keeps the paused selection")
+		check(main.board.type_for(1) == 1, "Switching leaves the rival unchanged")
+	main.free()
+	var fresh := preload("res://game/main.gd").new()
+	fresh.ui.settings_path = path
+	root.add_child(fresh)
+	fresh.sounds.enabled = false
+	fresh.start()
+	check(fresh.board.type_for(0) == UnitArt.Type.SPRINGHEEL, "A new game uses the saved army")
+	fresh.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func _battle_cursor() -> void:
 	var ui := GameUI.new()
@@ -439,7 +478,7 @@ func _danger() -> void:
 func _upgrade_shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()
 	main._ready()
-	main.bells.enabled = false
+	main.sounds.enabled = false
 	main.start()
 	var h := main.game.houses[0]
 	h.gold = 1000
@@ -497,7 +536,7 @@ func _commands() -> void:
 func _dispatch_keys() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
-	main.bells.enabled = false
+	main.sounds.enabled = false
 	main.ui.bots = 1
 	main.size = Vector2(1440, 960)
 	seed(414)
@@ -543,7 +582,7 @@ func _dispatch_keys() -> void:
 func _shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
-	main.bells.enabled = false
+	main.sounds.enabled = false
 	main.ui.bots = 1
 	main.size = Vector2(1440, 960)
 	seed(414)

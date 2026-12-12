@@ -12,7 +12,7 @@ cat > "$apps/overcommit.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Overcommit
-Comment=Command the bell spirits
+Comment=Defend your sanctuary on the salt flats
 Exec="$dest/overcommit"
 Icon=$dest/icon.png
 Terminal=false

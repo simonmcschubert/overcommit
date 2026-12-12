@@ -1,6 +1,6 @@
 # Overcommit
 
-An offline real-time strategy game for Linux. Choose 1–11 rivals on the main menu and command the red bell spirits. The last sanctuary standing wins.
+An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. The last sanctuary standing wins.
 
 ![Overcommit gameplay](docs/battle.png)
 
@@ -16,6 +16,18 @@ tar -xzf Overcommit-linux-x86_64.tar.gz
 Open **Overcommit** in the desktop launcher. The installer copies the executable and icon into `$XDG_DATA_HOME/overcommit` and creates `applications/overcommit.desktop` under the same data root. The default root is `~/.local/share`. No administrator access, game engine installation or network connection is needed to play. For a portable session, run `./Overcommit/overcommit` directly.
 
 Choose **Settings → Update and restart** to get a newer build in one click. The game checks for updates only when asked. It downloads, verifies and installs the new version, then restarts with your settings and statistics intact. During a match, **Update after battle** downloads now and waits for you to return to the main menu before restarting.
+
+## Choose your army
+
+Open **Settings → Unit type** from the main menu or during a pause. **Sun Gate** is the default. Changing the type switches your spirits and sanctuary together, including those already on the field. The game remembers your choice. All five types have the same abilities and stats.
+
+- **Sun Gate** marches stone arches out of a sun temple.
+- **Big Shadow** pairs a chick and its wolf-shaped shadow with a wolf den.
+- **Uprooted** sends walking trees from a maple shrine.
+- **Hole Thief** crawls out of a treasure vault.
+- **Springheel** bounces out of a wind-up workshop.
+
+![Army and base previews in Settings](docs/armies.png)
 
 ## Choose a difficulty
 
@@ -36,21 +48,21 @@ Point at the battlefield or minimap and press a number to send spirits immediate
 
 With nothing selected, **right click** uses Push. Click a numbered button to choose a different order for the next right click. The highlighted movement mode applies to both methods.
 
-- **WASD** pans. **Space** returns to the red hand.
+- **WASD** pans. **Space** returns to the red base.
 - **Left click** selects a spirit. Drag a box to select a group. **Q** selects the army. **Ctrl + 1–3** saves a group and **Shift + 1–3** selects it.
 - **Alt + 1–5** buys one level of the corresponding upgrade, from left to right.
 - **E** sends selected spirits to the pointer. They fight nearby enemies along the way, then continue. By default, **right click** uses **Advance**, which briefly breaks contact before fighting along the way.
 - **R** moves selected spirits to the pointer without fighting until they arrive.
 - The **Advance**, **Attack-move** and **Move only** buttons change the order for right clicks. **Shift + right click** moves without fighting for one order.
 - **C** sets a rally point at the pointer without needing a selection. New spirits attack-move there, even if **Move only** is selected. Spirits already on the field keep their orders.
-- You can also select the red hand and right click to set a rally point. Use **Move only** or **Shift + right click** to have new spirits skip fights on the way.
+- You can also select the red base and right click to set a rally point. Use **Move only** or **Shift + right click** to have new spirits skip fights on the way.
 - **X** recalls every spirit and resets the rally point. By default, new spirits defend home.
 - On the minimap, left click or drag to pan. Use **E**, **R**, **C** or right click to give orders. All teams can see the whole battlefield.
 - **Esc** pauses. **F11** toggles fullscreen.
 
 Incoming warnings show how many spirits each rival has sent toward home. A white circle on the minimap marks the lead spirit. The estimated time to reach your sanctuary accounts for movement speed and planned detours. Fighting can delay arrival.
 
-Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The candle ring shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
+Spirits avoid cliffs and deep water. All other ground has equal movement speed. Spirits engage rivals before attacking a sanctuary. Up to eight can damage one sanctuary at once. The arc of candles shows the shield. A countdown shows when it will start recharging after 15 seconds without damage, then how long it needs to fill. Lost stone stays lost.
 
 ## Upgrades
 
@@ -70,7 +82,7 @@ Ten minutes of passive income gives you 600 gold. That buys 54 levels in one sta
 
 ## Development
 
-Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and hand-painted style sprites. AI generated the artwork for this game.
+Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and team-colored sprites. AI generated the artwork for this game.
 
 ```sh
 godot --headless --import
