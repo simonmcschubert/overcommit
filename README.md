@@ -76,7 +76,7 @@ Spirits engage rivals before attacking a sanctuary. Up to eight can damage one s
 
 ## Upgrades
 
-Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to hold it. Your first four rings add **0.5, 0.4, 0.3 and 0.2 gold per second**, bringing your total to **2.4 gold per second**. A contested ring pays nobody. If you lose a ring, the others move up in capture order. Look for rings on the minimap and check your income next to your gold balance.
+Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to hold it. Your first four rings add **0.5, 0.4, 0.3 and 0.2 gold per second**, bringing your total to **2.4 gold per second**. A contested ring pays nobody. The colored strip shows each army’s share of the spirits inside. When two armies contest a ring, the numbers show their counts. If you lose a ring, the others move up in capture order. Look for rings on the minimap and check your income next to your gold balance.
 
 Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of **30 gold per sanctuary**.
 

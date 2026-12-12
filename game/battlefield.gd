@@ -46,6 +46,29 @@ var strikes: Dictionary[Vector2i, Strike] = {}
 var hurt: Dictionary[Spirit, float] = {}
 var last_owner: Dictionary[Field.Well, int] = {}
 var captures: Dictionary[Field.Well, float] = {}
+
+# Keep labels on the clear side of a ring, including while a capture resolves.
+class RingView:
+	var above := -1.0
+	var below := -1.0
+	var left := -1.0
+	var right := -1.0
+	var middle := -1.0
+	var side := Vector2.DOWN
+	var counts: Dictionary[int, int] = {}
+
+	func label_side(time: float, contested: bool) -> Vector2:
+		if above < time and (contested or below >= time):
+			return Vector2.UP
+		if below < time:
+			return Vector2.DOWN
+		if left < time:
+			return Vector2.LEFT
+		if right < time:
+			return Vector2.RIGHT
+		return Vector2.ZERO
+
+var rings: Dictionary[Field.Well, RingView] = {}
 var order_at := Vector2.ZERO
 var order_time := -1.0
 
@@ -81,6 +104,8 @@ func start(sim: Battle) -> void:
 	ground.build(sim.field)
 	population.resize(STRIDE*(int(Field.SIZE.y/Field.CELL)+3))
 	banner_space.resize(game.houses.size())
+	for well in game.field.wells:
+		rings[well] = RingView.new()
 	_scatter(sim.field)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
@@ -90,7 +115,7 @@ func start(sim: Battle) -> void:
 	units.draw.connect(_paint_armies)
 	details.draw.connect(_paint_details)
 	game.struck.connect(_strike)
-	game.damaged.connect(func(u: Spirit): hurt[u] = game.elapsed)
+	game.damaged.connect(func(u: Spirit): hurt[u] = -1.0)
 	ground.view(game.houses[0].home.lerp(Field.SIZE / 2, 0.16), 58, size)
 
 # Merge simultaneous impacts on the same spot, keeping critical hits visible.
@@ -161,16 +186,14 @@ func refresh(fraction: float) -> void:
 		# Interpolate banner travel with the troops as a crowd arrives or disperses.
 		for h in game.houses:
 			var target := _density(h.home)
-			var prior := banner_space[h.id].y if game.elapsed-population_time < 0.2 else target
+			var prior := banner_space[h.id].y if game.elapsed-population_time < 0.55 else target
 			banner_space[h.id] = Vector2(prior,move_toward(prior,target,0.2))
 		population_time = game.elapsed
 		for cell in strikes.keys():
 			if game.elapsed-strikes[cell].time >= 0.4:
 				strikes.erase(cell)
-		for u in hurt.keys():
-			if (u.hp > 0 and hurt[u] < game.elapsed) or game.elapsed-hurt[u] >= 0.8:
-				hurt.erase(u)
 		for well in game.field.wells:
+			_ring_view(well)
 			# Defending an already owned ring against a brief contest isn't a new claim.
 			if well.owner >= 0 and well.owner != last_owner.get(well,Field.Well.EMPTY):
 				captures[well] = game.elapsed
@@ -178,9 +201,46 @@ func refresh(fraction: float) -> void:
 				last_owner[well] = well.owner
 			if well.owner < 0 or game.elapsed-captures.get(well,-1.0) >= 0.8:
 				captures.erase(well)
+	# Start reactions at the first displayed frame, even after several simulation ticks.
+	var now := game.elapsed+alpha*Battle.DT
+	for u in hurt.keys():
+		if hurt[u] < 0:
+			hurt[u] = now
+		elif now-hurt[u] >= (0.08 if u.hp > 0 else 0.8):
+			hurt.erase(u)
 	queue_redraw()
 	units.queue_redraw()
 	details.queue_redraw()
+
+func _ring_view(well: Field.Well) -> void:
+	var view := rings[well]
+	view.counts.clear()
+	# Check only nearby bins. Feet are at the bottom of each tall sprite.
+	var nearby := Rect2i(Vector2i(well.center/Field.CELL)-Vector2i(2,1),Vector2i(5,4))
+	for cell in game.occupied:
+		if not nearby.has_point(cell):
+			continue
+		for u in game.bins[cell].units:
+			var delta := u.pos-well.center
+			if u.hp<=0 or delta.y < -6 or delta.y>8:
+				continue
+			# Briefly reserve the space so the plate doesn't flicker between sides.
+			if delta.y > -1.5 and delta.y < 4:
+				if delta.x < -2.6:
+					view.left = game.elapsed+0.4
+				elif delta.x > 2.6:
+					view.right = game.elapsed+0.4
+			if absf(delta.x)>4.8:
+				continue
+			if delta.y < -0.2:
+				view.above = game.elapsed+0.4
+			if delta.y > 2.4:
+				view.below = game.elapsed+0.4
+			if delta.y > -2 and delta.y < 4:
+				view.middle = game.elapsed+0.4
+			if well.owner==Field.Well.CONTESTED and well.contains(u.pos):
+				view.counts[u.team] = view.counts.get(u.team,0)+1
+	view.side = view.label_side(game.elapsed,well.owner==Field.Well.CONTESTED)
 
 func banner_position(h: House) -> Vector2:
 	var space := banner_space[h.id]
@@ -379,8 +439,9 @@ func _paint_spirits(layer: PackedVector4Array, pixels: float, behind := false) -
 		var rect := Rect2(-w * 0.5, -w * 0.5, w, w)
 		units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,PALETTE[u.team])
 		# The cloth shader uses translucent ink as a silhouette mask.
-		if u in hurt and alpha < 0.8:
-			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color("fff9e6",0.78*(1-alpha/0.8)))
+		if u in hurt:
+			var age := maxf(0,game.elapsed+Battle.DT*alpha-hurt[u])
+			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color("fff9e6",0.78*(1-age/0.08)))
 		elif behind and point.w < 0.9:
 			var shade := smoothstep(-1.0,6.0,game.houses[u.team].home.y-u.pos.y)
 			var tint := Color("242041",shade*(1-point.w)*0.84)
@@ -392,7 +453,7 @@ func _paint_fallen(px: float, view: Rect2) -> void:
 	for u in hurt:
 		if u.hp > 0 or not view.has_point(u.pos):
 			continue
-		var t := (game.elapsed+Battle.DT*alpha-hurt[u])/0.25
+		var t := maxf(0,(game.elapsed+Battle.DT*alpha-hurt[u])/0.25)
 		if t >= 1:
 			continue
 		var kind := type_for(u.team)
@@ -472,16 +533,17 @@ func _paint_combat(px: float) -> void:
 		if u.hp > 0:
 			continue
 		var t := clampf((now-hurt[u])/0.8,0,1)
-		var at := pos(u.pos)+Vector2(sin(t*TAU)*0.21,-0.7-3.1*t)*px
+		var at := pos(u.pos)+Vector2(sin(t*TAU)*0.24,-0.7-3.6*t)*px
 		if not view.has_point(at):
 			continue
 		var tint := Color(PALETTE[u.team],1-t*t)
 		var span := Vector2(14,24)*(1-t*0.6)
 		details.draw_texture_rect(glow,Rect2(at-span,2*span),false,tint)
-		var tail := at+Vector2(-sin(t*TAU)*0.26,minf(1.35,t*4))*px
-		details.draw_colored_polygon([at-Vector2(4,0),at-Vector2(0,7),at+Vector2(4,0),tail],tint)
-		dot(details,at,6*(1-t*t),tint)
-		dot(details,at,3.8*(1-t*t),Color(Color.WHITE,1-t*t))
+		var tail := at+Vector2(-cos(t*TAU)*0.28,minf(0.7,t*4))*px
+		var width := 8*(1-t*t)
+		details.draw_colored_polygon([at-Vector2(width,0),at-Vector2(0,width),at+Vector2(width,0),tail],tint)
+		dot(details,at,width,tint)
+		dot(details,at,width*0.58,Color(Color.WHITE,1-t*t))
 
 # Echo the same destination on the minimap without obscuring its objective.
 func draw_order(canvas: CanvasItem, center: Vector2, bounds := Rect2()) -> Rect2:

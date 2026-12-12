@@ -999,6 +999,8 @@ func _combat_feedback() -> void:
 	var board := Battlefield.new()
 	root.add_child(board)
 	board.start(sim)
+	board.refresh(0.0)
+	board.banner_space[0] = Vector2.ONE
 	var well := sim.field.wells[0]
 	var guard := sim.houses[0].army[0]
 	var foe := sim.houses[1].army[0]
@@ -1007,8 +1009,12 @@ func _combat_feedback() -> void:
 	foe.pos = guard.pos + Vector2.RIGHT
 	sim._index(foe)
 	sim._act(guard,sim.houses[0])
+	sim.elapsed += 2*Battle.DT
 	board.refresh(0.5)
-	check(foe in board.hurt and foe.hp>0, "A hit marks the actual surviving target")
+	check(foe in board.hurt and foe.hp>0 and board.hurt[foe] > sim.elapsed,
+		"A hit on a surviving target starts on the first frame after a hitch")
+	check(board.banner_space[0].x==1 and board.banner_space[0].y>0,
+		"A two-tick delay keeps the banner in motion")
 	sim.elapsed += Battle.DT
 	board.refresh(0.5)
 	check(foe not in board.hurt, "The impact flash clears by the next tick")
@@ -1025,6 +1031,10 @@ func _combat_feedback() -> void:
 		"Effects expire and a held ring does not replay its capture")
 	var challenger := sim.houses[1].army[1]
 	challenger.pos = well.center
+	sim._index(challenger)
+	guard.pos = well.center+Vector2.DOWN*3
+	sim._index(guard)
+	var ring := board.rings[well]
 	for occupant in [Field.Well.CONTESTED,guard.team,challenger.team]:
 		sim.elapsed += Battle.DT
 		sim._update_wells()
@@ -1032,10 +1042,18 @@ func _combat_feedback() -> void:
 		check(well.owner==occupant and (well in board.captures)==(occupant==challenger.team),
 			"Only a new owner pulses after a contest")
 		if occupant == Field.Well.CONTESTED:
+			check(ring.counts=={0:1,1:1} and ring.side==Vector2.UP,
+				"Contested counts include living spirits only and clear the lower fight")
 			challenger.pos = sim.houses[1].home
 		else:
+			check(ring.counts.is_empty() and ring.side==Vector2.UP,
+				"The income label stays clear when the fight resolves")
 			guard.pos = sim.houses[0].home
 			challenger.pos = well.center
+	guard.pos = well.center+Vector2.UP*3
+	sim.elapsed += Battle.DT
+	board.refresh(0.5)
+	check(ring.side==Vector2.LEFT, "A fight across both edges moves the label beside the ring")
 	board.free()
 
 func _retreat() -> void:

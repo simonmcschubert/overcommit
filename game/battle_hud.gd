@@ -316,15 +316,16 @@ func _map_labels() -> void:
 		var title := "Home" if h.id == 0 else "%d  ·  %s" % [h.id+1,House.STYLES[h.style]]
 		_banner(board.banner_position(h),title,Battlefield.PALETTE[h.id],h)
 	for well in game.field.wells:
-		if well.owner == Field.Well.EMPTY:
+		var ring := board.rings[well]
+		if well.owner == Field.Well.EMPTY and ring.middle < game.elapsed:
 			_reward(board.pos(well.center),board.well_label(well),game.elapsed+Battle.DT*board.alpha)
 			continue
-		var dir := Vector2.UP if well.owner == Field.Well.CONTESTED else Vector2.DOWN
-		var anchor := board.pos(well.center + dir * Field.WELL_RADIUS) + dir * 16
+		var dir := Vector2.UP if ring.side==Vector2.ZERO else ring.side
+		var anchor := board.pos(well.center + dir * Field.WELL_RADIUS) + Vector2(0,dir.y*16)
 		var label := board.well_label(well)
 		if well.owner >= 0:
 			label = ("Yours  ·  " if well.owner == 0 else "Rival %d  ·  " % (well.owner+1)) + label
-		_banner(anchor,label,Battlefield.well_color(well))
+		_banner(anchor,label,Battlefield.well_color(well),null,ring)
 
 func _reward(center: Vector2, caption: String, time := 0.0) -> void:
 	# Keep the rate visible when just the coin passes under a panel, or vice versa.
@@ -345,7 +346,7 @@ func _label_opacity(box: Rect2) -> float:
 		gap = minf(gap,maxf(distance.x,distance.y))
 	return smoothstep(6,22,gap)
 
-func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
+func _banner(at: Vector2, label: String, color: Color, h: House = null, ring: Battlefield.RingView = null) -> void:
 	if not Rect2(Vector2.ZERO,size).has_point(at):
 		return
 	var font := ThemeDB.fallback_font
@@ -353,17 +354,27 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 	var recharge := h and h.id != 0 and h.shield < House.MAX_SHIELD
 	if h:
 		half = maxf(half,59)
+	elif ring and ring.counts.size()==2:
+		half += 46
+	if ring:
+		at.x += ring.side.x * (half+6)
 	var bounds := Rect2(at-Vector2(half,15),Vector2(2*half,56 if recharge else 34))
 	var fade := _label_opacity(bounds)
 	if fade == 0:
 		return
+	if ring and ring.side==Vector2.ZERO:
+		fade *= 0.3
 	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
 		at+Vector2(half,0),at+Vector2(half-12,14),at+Vector2(12-half,14),at+Vector2(-half,0)])
 	draw_colored_polygon(shape.slice(0,6),Color(Battlefield.INK,fade))
 	draw_polyline(shape,Color(BRASS,fade),1.5,true)
 	draw_string(font,at+Vector2(-half,5),label,HORIZONTAL_ALIGNMENT_CENTER,half*2,16,Color(IVORY,fade))
-	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h else 3)
+	var contested := ring and ring.counts.size()>=2
+	var bar := Rect2(at.x-half+11,at.y+11,half*2-22,6 if h or contested else 3)
 	draw_rect(bar.grow(1),Color(Battlefield.INK,fade))
+	if contested:
+		_contest(at,bar,ring.counts,fade)
+		return
 	if h:
 		bar.size.x *= h.hp/House.MAX_HP
 	draw_rect(bar,Color(color,fade))
@@ -371,3 +382,21 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 		var origin := at+Vector2(-100,35)
 		draw_string_outline(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,5,Color(INK,fade))
 		draw_string(font,origin,h.shield_status(),HORIZONTAL_ALIGNMENT_CENTER,200,14,Color(GOLD,fade))
+
+# The strip shows actual spirits inside the ring, not an estimate of victory.
+func _contest(at: Vector2, bar: Rect2, counts: Dictionary[int,int], fade: float) -> void:
+	var teams := counts.keys()
+	teams.sort()
+	var total := 0
+	for team in teams:
+		total += counts[team]
+	var x := bar.position.x
+	for team in teams:
+		var color := Color(Battlefield.PALETTE[team],fade)
+		var width := bar.size.x*counts[team]/total
+		draw_rect(Rect2(x,bar.position.y,width,bar.size.y),color)
+		x += width
+		if teams.size()==2:
+			var side := -1 if team==teams[0] else 1
+			_diamond(at+Vector2(side*86,0),6,color)
+			_text(str(counts[team]),at+Vector2(side*64,0),16,Color(LIGHT,fade),bold)
