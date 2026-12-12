@@ -12,6 +12,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_bot_count()
+	_difficulty()
 	_navigation()
 	_economy()
 	_upgrade_shortcuts()
@@ -28,6 +29,28 @@ func _bot_count() -> void:
 		ui.bots = count
 		check(ui.bots == clampi(count, 1, 11), "Bot selection stays within 1–11")
 	ui.free()
+
+func _difficulty() -> void:
+	var main := preload("res://game/main.gd").new()
+	main._ready()
+	main.bells.enabled = false
+	main.ui.bots = 2
+	check(main.ui.difficulty == Battle.Difficulty.NORMAL, "Default difficulty is Normal")
+	main.ui.difficulty = -1
+	check(main.ui.difficulty == Battle.Difficulty.VERY_EASY, "Minimum difficulty")
+	main.ui.difficulty = 5
+	check(main.ui.difficulty == Battle.Difficulty.VERY_HARD, "Maximum difficulty")
+	for level in 5:
+		main.ui.difficulty = level
+		main.start()
+		for h in main.game.houses:
+			check(h.army.size() == 5 and h.army[0].hp == 60, "Equal starting spirits")
+			var rate: int = 12 if h.id == 0 else [6, 9, 12, 15, 18][level]
+			for i in 600:
+				main.game._economy(h)
+			check(h.army.size() == 5 + rate, "Base spirits per minute at difficulty %d" % level)
+			check(h.buy(2) and h.interval() < 60.0 / rate, "Spawning upgrade speeds up production")
+	main.free()
 
 func _navigation() -> void:
 	for seats in range(2, 13):
