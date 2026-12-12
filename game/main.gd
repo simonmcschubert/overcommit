@@ -1,7 +1,6 @@
 extends Control
 
 const Mode = GameUI.Mode
-const UPDATE_URL := "https://github.com/simonmcschubert/overcommit/releases/download/main-build/Overcommit-linux-x86_64.tar.gz"
 var ui := GameUI.new()
 var bells := Bells.new()
 var board: Battlefield
@@ -118,6 +117,10 @@ func _key(event: InputEventKey) -> void:
 					ui.flash("Group %d   ·   %d spirits" % [slot+1,board.selected.size()])
 
 func _action(id: String, shift := false) -> void:
+	if ui.updater.busy():
+		if id == "back":
+			ui.updater.cancel()
+		return
 	match id:
 		"primary":
 			if ui.mode == Mode.PAUSE:
@@ -132,11 +135,17 @@ func _action(id: String, shift := false) -> void:
 			else:
 				_clear()
 				ui.mode = Mode.TITLE
+				if ui.updater.phase == GameUpdater.Phase.READY:
+					_action("settings")
+					ui.updater.install()
 		"help", "settings":
 			ui.previous_mode = ui.mode
 			ui.mode = Mode.HELP if id == "help" else Mode.SETTINGS
 		"update":
-			ui.update_failed = OS.shell_open(UPDATE_URL) != OK
+			if ui.updater.phase == GameUpdater.Phase.READY:
+				ui.updater.cancel()
+			else:
+				ui.updater.start(ui.previous_mode == Mode.PAUSE)
 		"back":
 			ui.mode = ui.previous_mode
 		"plus", "minus":

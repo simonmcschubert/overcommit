@@ -6,7 +6,7 @@ An offline real-time strategy game for Linux. Choose 1–11 rivals on the main m
 
 ## Play
 
-Download [the latest Linux x86-64 build from main](https://github.com/simonmcschubert/overcommit/releases/download/main-build/Overcommit-linux-x86_64.tar.gz) or choose **Settings → Download update** in the game. Both use your browser, so sign in to GitHub with access to this repository first. Quit the game, then run these commands next to the download.
+For the first install or to upgrade from a version that only opens a browser, download [the latest Linux x86-64 build from main](https://github.com/simonmcschubert/overcommit/releases/download/main-build/Overcommit-linux-x86_64.tar.gz). Quit the game, then run these commands next to the download.
 
 ```sh
 tar -xzf Overcommit-linux-x86_64.tar.gz
@@ -14,6 +14,8 @@ tar -xzf Overcommit-linux-x86_64.tar.gz
 ```
 
 Open **Overcommit** in the desktop launcher. The installer copies the executable and icon into `$XDG_DATA_HOME/overcommit` and creates `applications/overcommit.desktop` under the same data root. The default root is `~/.local/share`. No administrator access, game engine installation or network connection is needed to play. For a portable session, run `./Overcommit/overcommit` directly.
+
+Choose **Settings → Update and restart** to get a newer build in one click. The game checks for updates only when asked. It downloads, verifies and installs the new version, then restarts with your settings and statistics intact. During a match, **Update after battle** downloads now and waits for you to return to the main menu before restarting.
 
 ## Choose a difficulty
 
@@ -59,6 +61,6 @@ godot
 
 The balance run plays five sets of seeded 8, 10 and 12 player bot matches, reporting levels at eight minutes, winning builds, match lengths and any unfinished after 15 simulated minutes. To export, install the matching Linux x86-64 release template and run `./linux/build.sh`. Set `GODOT` to override the editor executable. The archive is written under `build/`.
 
-On each push to `main`, GitHub Actions builds the archive and runs the game tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) used by the update button.
+On each push to `main`, GitHub Actions stamps the workflow run number into the game, builds the archive and runs the tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) with the same build number in the asset label. The Linux updater checks the archive against GitHub’s size and SHA-256 digest, extracts just the executable with `tar` and replaces it in place. The game folder must be writable and support hard links. The previous executable is restored if the new build fails to start.
 
 Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, and `game/interface.gd` owns the menus, minimap and settings.
