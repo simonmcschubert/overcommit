@@ -26,7 +26,7 @@ func start() -> void:
 	ui.board = board
 	ui.game = game
 	ui.mode = Mode.PLAY
-	ui.flash("Q select all   ·   E attack-move   ·   R move", 5)
+	ui.flash("Q select all   ·   E attack-move   ·   R move   ·   C rally", 5)
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
@@ -102,6 +102,7 @@ func _key(event: InputEventKey) -> void:
 			KEY_Q: _action("all")
 			KEY_E: _command(get_local_mouse_position(), Battle.Order.ATTACK_MOVE)
 			KEY_R: _command(get_local_mouse_position(), Battle.Order.MOVE_ONLY)
+			KEY_C: _command(get_local_mouse_position(), Battle.Order.ATTACK_MOVE, true)
 			KEY_X: _action("recall")
 			KEY_1, KEY_2, KEY_3:
 				var slot := int(key) - KEY_1
@@ -199,7 +200,7 @@ func _map_point(pixel: Vector2) -> Vector2:
 func _mouse(event: InputEventMouseButton) -> void:
 	var p := event.position
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and ui.mode == Mode.PLAY:
-		_command(p, Battle.Order.MOVE_ONLY if event.shift_pressed else board.command, true)
+		_command(p, Battle.Order.MOVE_ONLY if event.shift_pressed else board.command, board.base_selected)
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -242,7 +243,7 @@ func _select(pixel: Vector2) -> void:
 	if board.selected.is_empty():
 		board.base_selected = board.on_hand(me,pixel)
 
-func _command(pixel: Vector2, mode: Battle.Order, right_click := false) -> void:
+func _command(pixel: Vector2, mode: Battle.Order, rally := false) -> void:
 	if ui.hit(pixel) != "":
 		return
 	var mini := ui.minimap.has_point(pixel)
@@ -254,14 +255,14 @@ func _command(pixel: Vector2, mode: Battle.Order, right_click := false) -> void:
 				break
 	var me := game.houses[0]
 	at = game.field.open_point(at)
-	if board.base_selected and right_click:
+	if rally:
 		me.rally = me.home if at.distance_to(me.home) < 3.5 else at
 		me.rally_order = mode if me.rally != me.home and mode == Battle.Order.MOVE_ONLY else Battle.Order.ATTACK_MOVE
 		ui.flash("Rally at home" if me.rally == me.home else "Rally point set")
 	elif not board.selected.is_empty():
 		game.order(board.selected, at, mode)
 	else:
-		ui.flash("Select spirits or the home sanctuary first" if right_click else "Select spirits first")
+		ui.flash("Select spirits first   ·   C to rally new spirits")
 		return
 	board.last_command = mode
 	board.order_at = at

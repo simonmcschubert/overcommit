@@ -377,6 +377,20 @@ func _shortcuts() -> void:
 	main._input(key)
 	check(h.rally == h.home and h.rally_order == Order.ATTACK_MOVE, "Retreat clears move-only rally")
 
+	main._action("all")
+	var destination := u.destination
+	key.keycode = KEY_C
+	main._input(key)
+	check(h.rally.is_equal_approx(target) and h.rally_order == Order.ATTACK_MOVE, "C sets an attack-move rally at the pointer")
+	check(main.board.selected == h.army and u.destination == destination and main.board.command == Order.MOVE_ONLY,
+		"C preserves selection, current orders and right-click mode")
+	main.game._spawn(h)
+	var recruit: Spirit = h.army.back()
+	enemy.pos = recruit.pos + Vector2.RIGHT
+	main.game.tick()
+	check(recruit.destination.distance_to(target) < 1.5 and recruit.cooldown > 0,
+		"New spirits fight immediately on the way to the rally even in Move only mode")
+
 	var wheel := InputEventMouseButton.new()
 	wheel.pressed = true
 	var width := main.board.ground.zoom_width

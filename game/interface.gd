@@ -13,13 +13,14 @@ const SHORTCUTS := [
 	["Q   /   X", "Select all  /  retreat everyone and reset rally"],
 	["E", "Move to the pointer, fighting along the way"],
 	["R", "Move to the pointer without stopping to fight"],
+	["C", "Rally new spirits at the pointer with attack-move"],
 	["Right click", "Use the highlighted order. Advance breaks contact first."],
 	["Shift + right click", "Move without fighting for this order only"],
 	["Ctrl + 1–3   /   1–3", "Save a group  /  recall a saved selection"],
 	["Alt + 1–5", "Buy an upgrade, numbered from left to right"],
 	["Click an upgrade", "Buy one level. Shift + click buys up to five."],
 	["Select the hand", "Right click to set a rally point for new spirits"],
-	["Minimap", "Left click to pan  /  E, R or right click to order"],
+	["Minimap", "Left click to pan  /  E, R, C or right click to order"],
 	["Esc   /   F11", "Pause or resume  /  toggle fullscreen"],
 ]
 var mode := Mode.TITLE
