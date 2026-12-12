@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jnnbm7y8f7ld"
-path="res://.godot/imported/spirit.png-65abd8fd2a44a07b1d6bea46690ef093.ctex"
+uid="uid://coxme1do3m2ih"
+path="res://.godot/imported/hole_thief.png-836cfa8c64d6ddef18e66eee5b14ca70.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spirit.png"
-dest_files=["res://.godot/imported/spirit.png-65abd8fd2a44a07b1d6bea46690ef093.ctex"]
+source_file="res://art/hole_thief.png"
+dest_files=["res://.godot/imported/hole_thief.png-836cfa8c64d6ddef18e66eee5b14ca70.ctex"]
 
 [params]
 
@@ -36,5 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=256
+process/size_limit=0
 detect_3d/compress_to=1

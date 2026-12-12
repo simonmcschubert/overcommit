@@ -1,9 +1,9 @@
-class_name Bells
+class_name Sounds
 extends Node
 
 const RATE := 22050
 var enabled := true
-var notes := {}
+var samples := {}
 var last_strike := 0
 
 func play(note: int, gain: float = -12.0, strike := false) -> void:
@@ -14,27 +14,26 @@ func play(note: int, gain: float = -12.0, strike := false) -> void:
 		if now - last_strike < 150:
 			return
 		last_strike = now
-	if not notes.has(note):
-		notes[note] = _tone(note)
+	if not samples.has(note):
+		samples[note] = _tap(note)
 	var player := AudioStreamPlayer.new()
 	player.volume_db = gain
-	player.stream = notes[note]
+	player.stream = samples[note]
 	add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
 
-func _tone(hz: int) -> AudioStreamWAV:
+func _tap(hz: int) -> AudioStreamWAV:
 	var wave := AudioStreamWAV.new()
 	wave.format = AudioStreamWAV.FORMAT_16_BITS
 	wave.mix_rate = RATE
+	# A short pitch drop and a dry attack, like a tap on wood.
 	var bytes := PackedByteArray()
-	var samples := RATE * 2 if hz < 400 else RATE / 2
-	bytes.resize(samples * 2)
-	for i in samples:
+	bytes.resize(RATE / 5 * 2)
+	for i in RATE / 5:
 		var t := float(i) / RATE
-		var phase := t * TAU * hz
-		var decay := exp(-7.0 * i / samples)
-		var tone := sin(phase) + 0.46 * sin(phase * 2.013) + 0.18 * sin(phase * 3.96)
-		bytes.encode_s16(i * 2, int(tone * decay * minf(t * 400, 1) * 16700))
+		var phase := TAU * hz * (t + 0.009 * (1.0 - exp(-90.0 * t)))
+		var signal_value := sin(phase) * exp(-34.0 * t) + 0.35 * sin(phase * 3.0) * exp(-150.0 * t)
+		bytes.encode_s16(i * 2, int(signal_value * 19000))
 	wave.data = bytes
 	return wave

@@ -2,7 +2,7 @@ extends Control
 
 const Mode = GameUI.Mode
 var ui := GameUI.new()
-var bells := Bells.new()
+var sounds := Sounds.new()
 var board: Battlefield
 var game: Battle
 var remainder := 0.0
@@ -11,8 +11,8 @@ var panning := false
 
 func _ready() -> void:
 	add_child(ui)
-	add_child(bells)
-	bells.enabled = ui.sound
+	add_child(sounds)
+	sounds.enabled = ui.sound
 	if ui.profile.get_value("settings", "fullscreen", false):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
@@ -22,6 +22,7 @@ func start() -> void:
 	board = Battlefield.new()
 	add_child(board)
 	move_child(board, 0)
+	board.unit_type = ui.unit_type
 	board.start(game)
 	ui.board = board
 	ui.game = game
@@ -30,19 +31,19 @@ func start() -> void:
 	game.fallen.connect(_fallen)
 	game.warning.connect(_warning)
 	game.struck.connect(_sound_hit)
-	bells.play(220)
+	sounds.play(220)
 
 func _warning() -> void:
 	ui.flash("Home is under attack!   X to retreat", 4)
-	bells.play(147,-7)
+	sounds.play(147,-7)
 
 func _fallen(team: int) -> void:
 	ui.flash("Sanctuary %d has fallen" % (team + 1))
-	bells.play(120 + 13 * team)
+	sounds.play(120 + 13 * team)
 
 func _sound_hit(at: Vector2, _to: Vector2, _team: int, critical: bool) -> void:
 	if Rect2(Vector2.ZERO, size).has_point(board.pos(at)):
-		bells.play(880 if critical else 660,-22,true)
+		sounds.play(880 if critical else 660,-22,true)
 
 func _clear() -> void:
 	if board:
@@ -160,8 +161,8 @@ func _action(id: String, shift := false) -> void:
 			ui.save()
 		"sound":
 			ui.sound = not ui.sound
-			bells.enabled = ui.sound
-			bells.play(440)
+			sounds.enabled = ui.sound
+			sounds.play(440)
 			ui.save()
 		"fullscreen":
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -182,10 +183,16 @@ func _action(id: String, shift := false) -> void:
 		"recall":
 			board.dispatch = Battle.Dispatch.PUSH
 			game.recall_all(game.houses[0])
-			bells.play(294)
+			sounds.play(294)
 			ui.flash("Returning home   ·   Rally reset")
 		_:
-			if id.begins_with("send"):
+			if id.begins_with("unit_"):
+				ui.unit_type = UnitArt.from_setting(id.trim_prefix("unit_"))
+				if board:
+					board.unit_type = ui.unit_type
+					board.refresh(board.alpha)
+				ui.save()
+			elif id.begins_with("send"):
 				board.selected.clear()
 				board.base_selected = false
 				board.dispatch = int(id.right(1)) as Battle.Dispatch
@@ -197,7 +204,7 @@ func _action(id: String, shift := false) -> void:
 				var stat := int(id.right(1))
 				var h := game.houses[0]
 				if h.buy(stat, House.BATCH if shift else 1):
-					bells.play(784)
+					sounds.play(784)
 				else:
 					ui.flash("Need %d gold for %s" % [h.price(stat), House.STATS[stat]], 1.2)
 	if ui.mode != Mode.PLAY:
@@ -257,7 +264,7 @@ func _select(pixel: Vector2) -> void:
 			nearest = distance
 			board.selected.assign([u])
 	if board.selected.is_empty():
-		board.base_selected = board.on_hand(me,pixel)
+		board.base_selected = board.on_base(me,pixel)
 
 func _command(pixel: Vector2, mode: Battle.Order, rally := false, dispatch := -1) -> void:
 	if ui.hit(pixel) != "":
@@ -266,7 +273,7 @@ func _command(pixel: Vector2, mode: Battle.Order, rally := false, dispatch := -1
 	var at := _map_point(pixel) if mini else board.ground.pick(pixel, size)
 	if not mini and mode != Battle.Order.MOVE_ONLY:
 		for h in game.houses:
-			if h.hp > 0 and board.on_hand(h, pixel):
+			if h.hp > 0 and board.on_base(h, pixel):
 				at = h.home
 				break
 	var me := game.houses[0]
@@ -290,7 +297,7 @@ func _command(pixel: Vector2, mode: Battle.Order, rally := false, dispatch := -1
 	board.last_command = mode
 	board.order_at = at
 	board.order_time = game.elapsed
-	bells.play(524,-20)
+	sounds.play(524,-20)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and ui and ui.mode == Mode.PLAY:

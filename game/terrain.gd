@@ -23,7 +23,7 @@ func build(map: Field) -> void:
 	for y in range(-padding, int(Field.SIZE.y) + padding + 1):
 		for x in range(-padding, int(Field.SIZE.x) + padding + 1):
 			var p := Vector2(x, y)
-			var shade := 1.0 + 0.12 * sin(x * 0.26) * cos(y * 0.37) + 0.05 * field.altitude(p)
+			var shade := 1.0 + 0.035 * sin(x * 0.26) * cos(y * 0.37) + 0.02 * field.altitude(p)
 			if not Rect2(Vector2.ZERO, Field.SIZE + Vector2.ONE).has_point(p):
 				shade *= 0.36
 			surface.set_color(Color(shade, shade, shade * 1.05))
@@ -41,7 +41,7 @@ func _mesh(s: SurfaceTool) -> void:
 	obj.mesh = s.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://game/moor.gdshader")
-	mat.set_shader_parameter("grass", preload("res://art/meadow.png"))
+	mat.set_shader_parameter("grain", preload("res://art/meadow.png"))
 	obj.material_override = mat
 	add_child(obj)
 

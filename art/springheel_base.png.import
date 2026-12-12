@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://sturthxy12xo"
-path="res://.godot/imported/heather.png-02ce38c41c86c541406506055e374fd5.ctex"
+uid="uid://bvj2a8qwklf6t"
+path="res://.godot/imported/springheel_base.png-57d4338b97feeb4cea1abb5d3333966a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/heather.png"
-dest_files=["res://.godot/imported/heather.png-02ce38c41c86c541406506055e374fd5.ctex"]
+source_file="res://art/springheel_base.png"
+dest_files=["res://.godot/imported/springheel_base.png-57d4338b97feeb4cea1abb5d3333966a.ctex"]
 
 [params]
 
@@ -36,5 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
+process/size_limit=0
 detect_3d/compress_to=1

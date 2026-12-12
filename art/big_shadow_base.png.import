@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cyhvfxba5wk3o"
-path="res://.godot/imported/moor.png-f0747bd18a63cf793212e16bb5de4aee.ctex"
+uid="uid://vxjxjibampg6"
+path="res://.godot/imported/big_shadow_base.png-c1359e1e1fb744e019f1a4eb86a747e4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/moor.png"
-dest_files=["res://.godot/imported/moor.png-f0747bd18a63cf793212e16bb5de4aee.ctex"]
+source_file="res://art/big_shadow_base.png"
+dest_files=["res://.godot/imported/big_shadow_base.png-c1359e1e1fb744e019f1a4eb86a747e4.ctex"]
 
 [params]
 

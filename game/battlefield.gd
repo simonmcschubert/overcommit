@@ -6,16 +6,17 @@ const PALETTE := [
 	Color("ffc125"), Color("4477ff"), Color("f582d5"), Color("ecf1ed"),
 	Color("ff761c"), Color("148b68"), Color("7352ac"), Color("5b2b47")
 ]
-const BODY := preload("res://art/spirit.png")
-const BASE := preload("res://art/sanctuary.png")
+# The sprites are square, with different amounts of clear space below their feet.
+const UNIT_SIZE := [1.90, 1.42, 2.26, 2.24, 2.14]
+const SOLE := [0.48, 0.45, 0.35, 0.25, 0.48]
+const BASE_SIZE := 6.1
 const RIDGE := preload("res://art/ridge.png")
 const POOL := preload("res://art/pool.png")
-const SCRUB := preload("res://art/heather.png")
-const RUIN := preload("res://art/ruin.png")
 const CANDLE := Color("ffe596")
 const MOVE_COLOR := Color("86f7f6")
-const SHADE := Color(0.08, 0.045, 0.04, 0.48)
+const SHADE := Color(0.13, 0.09, 0.35, 0.2)
 const WELL_GOLD := Color("ffdb78")
+var unit_type: int = UnitArt.Type.SUN_GATE
 var game: Battle
 var ground: Terrain
 var selected: Array[Spirit] = []
@@ -30,7 +31,6 @@ var dispatch := Battle.Dispatch.PUSH
 var last_command := Battle.Order.ATTACK_MOVE
 var order_at := Vector2.ZERO
 var order_time := -1.0
-var heather: Array[Vector2] = []
 
 func start(sim: Battle) -> void:
 	game = sim
@@ -40,12 +40,6 @@ func start(sim: Battle) -> void:
 	ground = Terrain.new()
 	add_child(ground)
 	ground.build(sim.field)
-	var decor := RandomNumberGenerator.new()
-	decor.seed = int(sim.field.phase * 100000)
-	for i in 200:
-		var p := Vector2(decor.randf() * Field.SIZE.x, decor.randf() * Field.SIZE.y)
-		if sim.field.open_point(p) == p:
-			heather.append(p)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
 	units.material = dye
@@ -62,8 +56,20 @@ func pos(p: Vector2) -> Vector2:
 func foot(u: Spirit) -> Vector2:
 	return pos(u.previous.lerp(u.pos, alpha))
 
+func type_for(team: int) -> int:
+	return unit_type if team == 0 else team % UnitArt.NAMES.size()
+
+func _stride(u: Spirit) -> float:
+	return sin((game.elapsed + alpha * Battle.DT) * 8.0 + u.serial * 2.4)
+
 func height(u: Spirit) -> float:
-	return (0.68 + 0.09 * sin(game.elapsed * 4 + u.serial)) * size.x / ground.zoom_width
+	var kind := type_for(u.team)
+	var lift := 0.0
+	if kind == UnitArt.Type.SPRINGHEEL:
+		lift = 0.52 * absf(_stride(u))
+	elif u.pos != u.previous:
+		lift = 0.12 * absf(_stride(u))
+	return (UNIT_SIZE[kind] * SOLE[kind] + lift) * size.x / ground.zoom_width
 
 func refresh(fraction: float) -> void:
 	alpha = fraction
@@ -76,11 +82,7 @@ func refresh(fraction: float) -> void:
 
 func _draw() -> void:
 	var scale_px := size.x / ground.zoom_width
-	for i in heather.size():
-		var extent := Vector2(1, 0.32) * scale_px * (1.3 + i % 4)
-		draw_texture_rect(SCRUB, Rect2(pos(heather[i]) - extent * 0.5, extent), false, Color(1,1,1,0.82))
-	for i in game.field.barriers.size():
-		var b := game.field.barriers[i]
+	for b in game.field.barriers:
 		var radius := b.radii * Vector2(1.0,Terrain.TILT) * scale_px
 		var frame := Rect2(pos(b.center) - radius, 2 * radius)
 		if b.lake:
@@ -88,10 +90,9 @@ func _draw() -> void:
 		else:
 			frame.position.y -= 2.1 * scale_px
 			frame.size.y += 2.1 * scale_px
+			var shade := Rect2(frame.position + Vector2(-1.6, 0.75) * scale_px, frame.size)
+			draw_texture_rect(RIDGE, shade, false, UnitArt.SHADE)
 			draw_texture_rect(RIDGE, frame, false)
-		if not b.lake and i % 4 == 1:
-			var width := scale_px * 5.6
-			draw_texture_rect(RUIN, Rect2(pos(b.center) - Vector2(width * 0.5, width * 0.96), Vector2(width, width * 0.667)), false)
 	for well in game.field.wells:
 		_draw_well(well, scale_px)
 	for h in game.houses:
@@ -105,17 +106,11 @@ func _draw() -> void:
 		if h.id == 0 and base_selected:
 			draw_arc(Vector2.ZERO, radius * 1.11, 0, TAU, 64, Color.WHITE, 2, true)
 		draw_set_transform(Vector2.ZERO)
-		if h.hp <= 0:
-			continue
-		for u in h.army:
-			var point := foot(u)
-			if not Rect2(Vector2.ZERO, size).grow(70).has_point(point):
-				continue
-			draw_set_transform(point, 0, Vector2(1, 0.42))
-			draw_circle(Vector2.DOWN * 2, scale_px * 0.67, SHADE)
-			if u in selected:
-				draw_arc(Vector2.ZERO, scale_px * 0.86, 0, TAU, 28, Color("fff7a4"), 2.2, true)
-			draw_set_transform(Vector2.ZERO)
+	for u in selected:
+		draw_set_transform(foot(u), 0, Vector2(1, 0.48))
+		draw_arc(Vector2.ZERO, scale_px * 0.94, 0, TAU, 28, Color("312449"), 4.0, true)
+		draw_arc(Vector2.ZERO, scale_px * 0.94, 0, TAU, 28, Color.WHITE, 2.4, true)
+	draw_set_transform(Vector2.ZERO)
 
 static func well_color(well: Field.Well) -> Color:
 	if well.owner == Field.Well.CONTESTED:
@@ -154,29 +149,50 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 	draw_rect(Rect2(at, Vector2(width, 25)), Color("24140ce6"))
 	draw_string(font, at + Vector2(0, 18), label, HORIZONTAL_ALIGNMENT_CENTER, width, 16, WELL_GOLD)
 
-func on_hand(h: House, point: Vector2) -> bool:
+func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
-	return Rect2(pos(h.home) - Vector2(3.2,7.6)*px,Vector2(6.4,9)*px).has_point(point)
+	return Rect2(pos(h.home) - Vector2(3.2, 5.5) * px, Vector2(6.4, 6.8) * px).has_point(point)
+
+# Project each cutout onto the salt in the same direction, even when it turns.
+func _shadow(texture: Texture2D, at: Vector2, width: float, sole: float, facing := 1.0) -> void:
+	units.draw_set_transform_matrix(Transform2D(Vector2(facing, 0), Vector2(0.93, -0.52), at))
+	units.draw_texture_rect(texture, Rect2(-width * 0.5, -width * sole, width, width), false, UnitArt.SHADE)
 
 func _paint_armies() -> void:
 	var pixels := size.x / ground.zoom_width
-	for h in game.houses:
-		if h.hp > 0:
-			var extent := pixels * 7.5
-			units.draw_texture_rect(BASE, Rect2(pos(h.home) - Vector2(extent * 0.5, extent * 0.86), Vector2.ONE * extent), false, PALETTE[h.id])
+	var extent := pixels * BASE_SIZE
 	spirits.clear()
 	var visible_units: Array[Spirit] = []
+	var viewport := Rect2(Vector2.ZERO, size).grow(pixels * 5)
 	for h in game.houses:
+		if h.hp <= 0:
+			continue
+		var kind := type_for(h.id)
+		_shadow(UnitArt.BASES[kind], pos(h.home), extent, 0.87)
 		for u in h.army:
-			var point := foot(u) - Vector2(0, height(u))
-			if Rect2(Vector2.ZERO, size).grow(70).has_point(point):
-				spirits[u] = point
-				visible_units.append(u)
+			var at := foot(u)
+			if not viewport.has_point(at):
+				continue
+			spirits[u] = at - Vector2(0, height(u))
+			visible_units.append(u)
+			if kind == UnitArt.Type.BIG_SHADOW:
+				units.draw_set_transform(at)
+				var wolf := Rect2(Vector2(-3.55, -0.15) * pixels, Vector2(3.6, 2.0) * pixels)
+				units.draw_texture_rect(UnitArt.WOLF, wolf, false, UnitArt.SHADE)
+			else:
+				_shadow(UnitArt.UNITS[kind], at, pixels * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
+	units.draw_set_transform(Vector2.ZERO)
+	for h in game.houses:
+		if h.hp > 0:
+			var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
+			units.draw_texture_rect(UnitArt.BASES[type_for(h.id)], rect, false, PALETTE[h.id])
 	visible_units.sort_custom(func(a, b): return spirits[a].y < spirits[b].y)
 	for u in visible_units:
-		var w := pixels * 2.12
-		units.draw_set_transform(spirits[u], 0, Vector2(u.face, 1))
-		units.draw_texture_rect(BODY, Rect2(-w * 0.55, -w * 0.30, w, w * 0.60), false, PALETTE[u.team])
+		var kind := type_for(u.team)
+		var w: float = pixels * UNIT_SIZE[kind]
+		var lean := _stride(u) * 0.09 if u.pos != u.previous else 0.0
+		units.draw_set_transform(spirits[u], lean, Vector2(-u.face, 1))
+		units.draw_texture_rect(UnitArt.UNITS[kind], Rect2(-w * 0.5, -w * 0.5, w, w), false, PALETTE[u.team])
 	units.draw_set_transform(Vector2.ZERO)
 
 func _paint_details() -> void:
@@ -185,12 +201,12 @@ func _paint_details() -> void:
 		if h.hp <= 0:
 			continue
 		var at := pos(h.home)
-		var center := at - Vector2(0, px * 4.93)
-		var ring := px * 2.75
-		details.draw_arc(center, ring, 0, TAU, 64, Color("553922"), 3, true)
-		details.draw_arc(center, ring, 0, TAU * h.shield / House.MAX_SHIELD, 64, CANDLE, 1.4, true)
+		var center := at - Vector2(0, px * 2.65)
+		var ring := px * 3.6
+		details.draw_arc(center, ring, -PI, 0, 64, Color("553922"), 3, true)
+		details.draw_arc(center, ring, -PI, -PI + PI * h.shield / House.MAX_SHIELD, 64, CANDLE, 1.4, true)
 		for j in 12:
-			var p := center + Vector2.from_angle(j * TAU / 12) * ring
+			var p := center + Vector2.from_angle(-PI + (j + 0.5) * PI / 12) * ring
 			details.draw_line(p - Vector2.DOWN * 6, p, Color("6c4a2b"), 5)
 			if j < h.shield * 12 / House.MAX_SHIELD:
 				var wick := p - Vector2(0, 7 + sin(game.elapsed * 6 + j))
@@ -209,7 +225,7 @@ func _paint_details() -> void:
 			_label(font, label + Vector2(0, 19), h.shield_status(), CANDLE)
 	for u: Spirit in spirits:
 		if u.hp < game.houses[u.team].vitality() or u in selected:
-			var bar := Rect2(spirits[u] - Vector2(12, px * 0.75), Vector2(24, 3))
+			var bar := Rect2(spirits[u] - Vector2(12, px * 1.18), Vector2(24, 3))
 			details.draw_rect(bar.grow(1), Color("1f1211"))
 			bar.size.x *= u.hp / game.houses[u.team].vitality()
 			details.draw_rect(bar, PALETTE[u.team])

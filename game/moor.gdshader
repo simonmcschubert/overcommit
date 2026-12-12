@@ -1,13 +1,11 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
-uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
 
 void fragment() {
-	vec3 brush = texture(grass, UV).rgb;
-	vec3 coarse = texture(grass, mat2(vec2(0.33, 0.26), vec2(-0.26, 0.33)) * UV).rgb;
-	vec3 land = mix(brush, coarse, 0.27);
-	vec3 normal = normalize(NORMAL) * sign(NORMAL.z);
-	float relief = clamp(dot(normal, normalize(vec3(-0.82, 0.55, 0.42))), 0.0, 1.0);
-	vec3 sun = mix(vec3(0.54,0.61,0.73),vec3(1.63,1.56,1.43),relief);
-	ALBEDO = land * sun * COLOR.rgb;
+	float fine = texture(grain, UV).r;
+	float coarse = texture(grain, mat2(vec2(0.33, 0.26), vec2(-0.26, 0.33)) * UV).g;
+	float salt = clamp(0.38 + 0.7 * fine + 0.35 * coarse, 0.0, 1.0);
+	vec3 land = mix(vec3(0.82, 0.44, 0.47), vec3(1.0, 0.77, 0.67), salt);
+	ALBEDO = land * COLOR.rgb;
 }

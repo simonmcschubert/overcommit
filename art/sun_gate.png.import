@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://15ndnlpqcsox"
-path="res://.godot/imported/ruin.png-75ac2a04b29ac901e54e868fe08af813.ctex"
+uid="uid://ctxoaytiihg4i"
+path="res://.godot/imported/sun_gate.png-5c643784bc51422f89d650480511484d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ruin.png"
-dest_files=["res://.godot/imported/ruin.png-75ac2a04b29ac901e54e868fe08af813.ctex"]
+source_file="res://art/sun_gate.png"
+dest_files=["res://.godot/imported/sun_gate.png-5c643784bc51422f89d650480511484d.ctex"]
 
 [params]
 
@@ -36,5 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
+process/size_limit=0
 detect_3d/compress_to=1
