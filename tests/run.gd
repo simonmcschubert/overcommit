@@ -1,0 +1,122 @@
+extends SceneTree
+
+var failures := 0
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		push_error(message)
+		failures += 1
+
+func _init() -> void:
+	_navigation()
+	_economy()
+	_commands()
+	_fight()
+	_endings()
+	print("Overcommit tests: %d failures" % failures)
+	quit(1 if failures else 0)
+
+func _navigation() -> void:
+	for seats in range(8, 13):
+		var sim := Battle.new(seats, 27 + seats)
+		var field := sim.field
+		check(field.homes.size() == seats, "Every army needs a home")
+		for h in sim.houses:
+			check(h.army.size() == 5 and h.gold == 0 and h.hp == 960, "Equal starts")
+			for other in sim.houses:
+				if h != other:
+					check(h.home.distance_to(other.home) > 18, "Spawn spacing")
+		for b in field.barriers:
+			var start := b.center - Vector2(b.radii.x + 1, 0)
+			var end := b.center + Vector2(b.radii.x + 1, 0)
+			check(not field.clear(start, end), "Blocked segment")
+			var path := field.path(start, end)
+			check(path.size() > 1 and path[-1] == end, "Detour reaches destination")
+			for p in path:
+				check(field.clear(start, p), "No waypoint crosses a barrier")
+				start = p
+			check(field.open_point(b.center) != b.center, "Order inside obstacle snaps to shore")
+		check(field.graph.get_point_count() == field.barriers.size() * Field.SIDES, "No leaked path nodes")
+
+func _economy() -> void:
+	var sim := Battle.new(8, 781)
+	var h := sim.houses[0]
+	check(not h.buy(1), "No overdrafts")
+	h.rally = h.home + Vector2.RIGHT * 7
+	for i in 51:
+		sim.tick()
+	check(h.army.size() == 6 and is_equal_approx(h.gold, 5.1), "Spawning and income")
+	check(h.army.back().destination.distance_to(h.rally) < 1.5, "New unit follows rally")
+	h.gold = 1300
+	for stat in 5:
+		for i in 3:
+			check(h.buy(stat), "Upgrade available")
+		check(not h.buy(stat), "Upgrade level cap")
+	check(h.gold == 0 and h.interval() < 5, "Upgrade prices and spawn speed")
+	check(h.army[0].hp == 87, "Health reaches existing spirits")
+	for i in 2000:
+		sim._economy(h)
+	check(h.army.size() == 50 and h.army.back().hp == 87, "Cap and new unit health")
+
+func _commands() -> void:
+	var sim := Battle.new(8, 414)
+	var h := sim.houses[0]
+	var u := h.army[0]
+	var other := sim.houses[1]
+	var enemy := other.army[0]
+	enemy.pos = u.pos + Vector2.RIGHT
+	enemy.hp = 5
+	u.destination = h.home + Vector2(0,7)
+	u.waypoints = sim.field.path(u.pos, u.destination)
+	var old := u.pos
+	sim.tick()
+	check(h.kills == 1 and h.gold >= 2, "Kill bounty")
+	for i in 5:
+		sim.tick()
+	check(u.pos.distance_to(u.destination) < old.distance_to(u.destination), "Resume after combat")
+	enemy = other.army[0]
+	enemy.pos = u.pos + Vector2.RIGHT
+	var target := u.pos - Vector2.RIGHT * 6
+	sim.order([u], target)
+	sim.tick()
+	check(u.pos.x < u.previous.x and enemy.hp == 60, "New movement disengages")
+	h.rally = target
+	sim.recall_all(h)
+	check(h.rally == h.home and u.recall, "Retreat overrides rally")
+	for i in 60:
+		sim.tick()
+	check(not u.recall and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
+
+func _fight() -> void:
+	var sim := Battle.new(8, 144)
+	var h := sim.houses[0]
+	var enemy := sim.houses[1]
+	var ally := sim.houses[2]
+	var u := h.army[0]
+	u.pos = enemy.home
+	sim.tick()
+	check(enemy.shield == 480, "Units take priority over a base")
+	sim._siege(h,enemy,480)
+	check(is_equal_approx(h.gold,0.1) and enemy.hp == 960, "No shield bounty")
+	sim._siege(h,enemy,240)
+	check(is_equal_approx(h.gold,5.1), "Damage yields proportional credit")
+	for i in 149:
+		sim._economy(enemy)
+	check(enemy.shield == 0, "Recharge delay")
+	for i in 102:
+		sim._economy(enemy)
+	check(enemy.shield == 480 and enemy.hp == 720, "Only the shield recharges")
+	sim._siege(ally,enemy,2000)
+	check(is_equal_approx(ally.gold,15.1), "No overkill or final hit bonus")
+	check(sim.remaining == 7 and enemy.army[0].hp <= 0, "Defeated faction eliminated")
+
+func _endings() -> void:
+	var sim := Battle.new(8, 1103)
+	for i in range(1,8):
+		sim._siege(sim.houses[0],sim.houses[i],2000)
+	sim.tick()
+	check(sim.ended and sim.remaining == 1, "Last sanctuary wins")
+	sim = Battle.new(12, 8721)
+	sim._siege(sim.houses[1],sim.houses[0],2000)
+	sim.tick()
+	check(sim.ended and sim.remaining == 11, "Player elimination ends the match")
