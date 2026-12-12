@@ -39,6 +39,9 @@ func _icon(index: int, center: Vector2, width := 24.0, color := GOLD) -> void:
 	var source := Rect2((index % 8) * cell, (index / 8) * cell, cell, cell)
 	draw_texture_rect_region(ICONS, Rect2(center - Vector2.ONE * width / 2, Vector2.ONE * width), source, color)
 
+func coin(center: Vector2, width: float, opacity := 1.0) -> void:
+	_icon(Icon.GOLD,center,width,Color(Color.WHITE,opacity))
+
 # Position text by its optical middle, using the same baseline for a whole row.
 func _text(value: String, center: Vector2, px: int, color := LIGHT, font: Font = null,
 		align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
@@ -78,10 +81,10 @@ func _plate(r: Rect2, top: Color, bottom: Color, edge := Color.TRANSPARENT, cut 
 	if top == bottom:
 		draw_colored_polygon(points, top)
 	else:
-		var uv := PackedVector2Array()
-		for p in points:
-			uv.append((p - a) / r.size)
-		draw_colored_polygon(points, Color.WHITE, uv, _wash(top, bottom))
+		# Interpolate the bevel colors directly, without swapping textures per tile.
+		var high := top.lerp(bottom,cut/r.size.y)
+		var low := bottom.lerp(top,cut/r.size.y)
+		draw_polygon(points,PackedColorArray([top,top,high,low,bottom,bottom,low,high]))
 	if edge.a > 0:
 		points.append(points[0])
 		draw_polyline(points, edge, 1.25, true)

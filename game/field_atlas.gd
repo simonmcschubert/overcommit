@@ -7,7 +7,7 @@ const INK := Color("0b1318")
 const IVORY := Color("fff6df")
 const GOLD := Color("ffd164")
 
-var canvas: Control
+var canvas: GameCanvas
 var area: Rect2
 var ratio: Vector2
 var pointer: Vector2
@@ -18,7 +18,7 @@ var phase := -1.0
 var markers: Array[Rect2] = []
 var trim := StyleBoxFlat.new()
 
-func _init(owner: Control) -> void:
+func _init(owner: GameCanvas) -> void:
 	canvas = owner
 	trim.bg_color = INK
 	trim.set_corner_radius_all(4)
@@ -127,9 +127,7 @@ func _ring(well: Field.Well, board: Battlefield) -> void:
 	canvas.draw_circle(p, 7.3, INK, true, -1, true)
 	canvas.draw_circle(p, 5, color, false, 1.9, true)
 	if owner == Field.Well.EMPTY:
-		canvas.draw_set_transform(p, PI / 4)
-		canvas.draw_rect(Rect2(-1.7,-1.7,3.4,3.4), GOLD)
-		canvas.draw_set_transform(Vector2.ZERO)
+		canvas.coin(p,9)
 	elif owner == 0:
 		canvas.draw_polyline(PackedVector2Array([p + Vector2(-2,0), p + Vector2(0,2), p + Vector2(3,-2)]), IVORY, 1.5, true)
 	else:

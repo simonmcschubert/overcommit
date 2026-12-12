@@ -311,7 +311,7 @@ func _lesson(i: int, box: Rect2) -> void:
 		draw_circle(Vector2.ZERO,74,Color("f6c46635"),true,-1,true)
 		draw_circle(Vector2.ZERO,74,GOLD,false,3,true)
 		draw_set_transform(Vector2.ZERO)
-		_icon(Icon.GOLD,p,58)
+		_reward(p,"+%.1f/s" % House.WELL_INCOME[0])
 		for side in [-1,1]:
 			_diamond(p+Vector2(side*74,0),7)
 	else:

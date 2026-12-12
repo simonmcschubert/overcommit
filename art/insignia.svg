@@ -6,7 +6,23 @@
   <g transform="translate(72 0)"><path d="m7 14 9-11 5-1-1 5-11 9M4 12l8 8m-5-3-4 4m-1-2 3 3"/></g>
   <g transform="translate(96 0)"><path d="M4 17C0 5 15 7 21 2c0 11-2 19-14 17M3 22l13-12M10 15l.3-4M10 15h5"/></g>
   <g transform="translate(120 0)"><path d="m12 1 2.4 7L21 5l-3.4 6L23 14l-7 1-4 8-3-7-7 2 4-6-5-4 8 .5Z"/><path d="m12 10 1.5 2-1.5 2-1.5-2Z"/></g>
-  <g transform="translate(144 0)"><circle cx="12" cy="12" r="9.5"/><path d="m12 6 4.5 6-4.5 6-4.5-6Z" fill="#fff" stroke="none"/></g>
+  <!-- The same minted sun marks the balance, prices, lessons and gold rings. -->
+  <defs>
+    <linearGradient id="rim" x2="0.35" y2="1">
+      <stop stop-color="#fffcdc"/><stop offset=".44" stop-color="#ffeb91"/>
+      <stop offset=".48" stop-color="#e48c28"/><stop offset="1" stop-color="#ffdd70"/>
+    </linearGradient>
+    <linearGradient id="face" x2="0.4" y2="1">
+      <stop stop-color="#c26719"/><stop offset=".53" stop-color="#ffa823"/><stop offset="1" stop-color="#ffd765"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(144 0)" stroke-width="1">
+    <circle cx="12" cy="12" r="11.25" fill="url(#rim)" stroke="#823d17"/>
+    <circle cx="12" cy="12" r="8.75" fill="url(#face)" stroke="#ad531c"/>
+    <path d="M12 5 14 10 19 12 14 14 12 19 10 14 5 12 10 10Z" fill="#fffadc" stroke="#b65c17"/>
+    <path d="M12 5 14 10 12 12 10 14 5 12 10 10Z" fill="#fff" stroke="none"/>
+    <path d="M4 6a10 10 0 0 1 7-4" stroke="#fffce2" stroke-width="1.25"/>
+  </g>
   <g transform="translate(168 0)"><path d="M4 5 12 2l8 3v6q0 6-8 11-8-5-8-11ZM12 6v11"/></g>
   <!-- Command bar -->
   <g transform="translate(0 24)"><path d="M2 20h20M4 16h16M5 15V9m14 6V9M2 8l10-6 10 6ZM9 15V9m6 6V9"/></g>

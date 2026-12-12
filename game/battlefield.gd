@@ -192,7 +192,7 @@ func well_label(well: Field.Well) -> String:
 		slot = game.houses[well.owner].well_guards.keys().find(well)
 	if slot >= House.WELL_LIMIT:
 		return "At limit"
-	return "◆ +%.1f/s" % House.WELL_INCOME[slot]
+	return "+%.1f/s" % House.WELL_INCOME[slot]
 
 func _star(at: Vector2, width: float, color: Color) -> void:
 	draw_colored_polygon([at+Vector2.UP*width,at+Vector2(0.22,-0.22)*width,at+Vector2.RIGHT*width,
@@ -232,14 +232,7 @@ func _draw_well(well: Field.Well, scale_px: float) -> void:
 		if contested:
 			_glow(at,Vector2.ONE*(18+light*5),Color("ffffffbe"))
 	if vacant:
-		# Embed the income in the objective instead of repeating a banner below it.
-		var at := center + Vector2(0,-10+2*light)
-		_glow(at,Vector2.ONE*40,Color("ffe16dbe"))
-		draw_circle(at,17,Color("803b1e"),true,-1,true)
-		draw_circle(at,15,Color("ed9c33"),true,-1,true)
-		draw_circle(at,13,Color("ffe897"),false,2,true)
-		_star(at,10,Color("944021"))
-		_star(at-Vector2(0,1.5),9,Color("fff6d8"))
+		_glow(center-Vector2(0,13),Vector2.ONE*(39+2*light),Color("ffe16dbe"))
 
 func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width

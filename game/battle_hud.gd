@@ -90,7 +90,7 @@ func _hud() -> void:
 func _resources(h: House) -> void:
 	_panel(resources)
 	var at := resources.position+Vector2(0,31)
-	_icon(Icon.GOLD,at+Vector2(31,0),29)
+	coin(at+Vector2(31,0),30)
 	_left(str(h.whole_gold()),at+Vector2(56,-11),21,GOLD,bold)
 	_left("+%.1f/s" % h.income(),at+Vector2(56,12),16,GOLD)
 	_icon(Icon.ARMY,at+Vector2(162,0),26,IVORY)
@@ -193,7 +193,7 @@ func _upgrades(h: House, at: Vector2, width: float) -> void:
 		_icon(i,point+Vector2(-16,-18),27,tone)
 		_left(str(h.levels[i]),point+Vector2(7,-18),18,IVORY,bold)
 		_text("Regen" if i==Stat.REGEN else House.STATS[i],point+Vector2(0,5),16)
-		_icon(Icon.GOLD,point+Vector2(-13,24),16,GOLD if count else MUTED)
+		coin(point+Vector2(-13,24),16,1.0 if count else 0.6)
 		_left(str(h.cost(i,maxi(count,1))),point+Vector2(0,24),16,GOLD if count else MUTED,bold)
 		if upcoming==i:
 			_diamond(Vector2(point.x,box.position.y),5)
@@ -297,20 +297,20 @@ func _map_labels() -> void:
 		_banner(anchor,title,Battlefield.PALETTE[h.id],h)
 	for well in game.field.wells:
 		if well.owner == Field.Well.EMPTY:
-			var at := board.pos(well.center) + Vector2(0,22)
-			var fade := _label_opacity(Rect2(at-Vector2(35,12),Vector2(70,24)))
-			if fade > 0:
-				var caption := board.well_label(well).trim_prefix("◆ ")
-				var origin := at+Vector2(-35,6)
-				draw_string_outline(ThemeDB.fallback_font,origin,caption,HORIZONTAL_ALIGNMENT_CENTER,70,17,4,Color(IVORY,fade))
-				draw_string(ThemeDB.fallback_font,origin,caption,HORIZONTAL_ALIGNMENT_CENTER,70,17,Color(INK,fade))
+			_reward(board.pos(well.center),board.well_label(well),game.elapsed+Battle.DT*board.alpha)
 			continue
 		var dir := Vector2.UP if well.owner == Field.Well.CONTESTED else Vector2.DOWN
 		var anchor := board.pos(well.center + dir * Field.WELL_RADIUS) + dir * 16
 		var label := board.well_label(well)
 		if well.owner >= 0:
-			label = ("Yours   " if well.owner == 0 else "Rival %d   " % (well.owner+1)) + label
+			label = ("Yours  ·  " if well.owner == 0 else "Rival %d  ·  " % (well.owner+1)) + label
 		_banner(anchor,label,Battlefield.well_color(well))
+
+func _reward(center: Vector2, caption: String, time := 0.0) -> void:
+	var fade := _label_opacity(Rect2(center-Vector2(46,34),Vector2(92,74)))
+	if fade > 0:
+		coin(center-Vector2(0,14+2*sin(time*4)),34,fade)
+		_banner(center+Vector2(0,21),caption,Battlefield.WELL_GOLD,null,fade)
 
 # Fade near the viewport and panel edges instead of clipping the text.
 func _label_opacity(box: Rect2) -> float:
@@ -323,7 +323,7 @@ func _label_opacity(box: Rect2) -> float:
 		gap = minf(gap,maxf(distance.x,distance.y))
 	return smoothstep(6,22,gap)
 
-func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
+func _banner(at: Vector2, label: String, color: Color, h: House = null, opacity := 1.0) -> void:
 	if not Rect2(Vector2.ZERO,size).has_point(at):
 		return
 	var font := ThemeDB.fallback_font
@@ -332,7 +332,7 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null) -> void:
 	if h:
 		half = maxf(half,59)
 	var bounds := Rect2(at-Vector2(half,15),Vector2(2*half,56 if recharge else 34))
-	var fade := _label_opacity(bounds)
+	var fade := minf(opacity,_label_opacity(bounds))
 	if fade == 0:
 		return
 	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
