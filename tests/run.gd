@@ -19,6 +19,8 @@ func _run() -> void:
 	await _settings()
 	_navigation()
 	_economy()
+	_wells()
+	_patrol()
 	_upgrade_shortcuts()
 	_builds()
 	_upgraded_combat()
@@ -87,6 +89,13 @@ func _navigation() -> void:
 		var sim := Battle.new(seats, 27 + seats)
 		var field := sim.field
 		check(field.homes.size() == seats, "Every army needs a home")
+		check(not field.wells.is_empty(), "Every map has gold wells")
+		for well in field.wells:
+			for home in field.homes:
+				check(well.center.distance_to(home) > Field.WELL_RADIUS + 3.4, "Wells start outside home armies")
+			for i in 16:
+				var edge := well.center + Vector2.from_angle(i * TAU / 16) * Field.WELL_RADIUS
+				check(field.clear(well.center, edge), "Wells are clear of obstacles")
 		for h in sim.houses:
 			check(h.army.size() == 5 and h.gold == 0 and h.hp == 960, "Equal starts")
 			for other in sim.houses:
@@ -125,6 +134,17 @@ func _economy() -> void:
 	for i in 2500:
 		sim._economy(h)
 	check(h.army.size() == House.LIMIT and h.army.back().hp == h.vitality(), "Cap and new unit health")
+
+	sim = Battle.new(2, 781)
+	var normal := sim.houses[0]
+	var fast := sim.houses[1]
+	fast.gold = House.PRICE * 20
+	fast.buy(Stat.SPAWN, 20)
+	for i in 500:
+		sim._economy(normal)
+		sim._economy(fast)
+	check(fast.army.size() > normal.army.size(), "Spawn upgrades add reinforcements")
+	check(is_equal_approx(normal.gold, 50) and is_equal_approx(fast.gold, 50), "Production does not change income")
 
 func _builds() -> void:
 	var sim := Battle.new(8, 765)
@@ -176,6 +196,48 @@ func _upgraded_combat() -> void:
 			crits += 1
 	check(hits > 20, "Attack speed increases sustained damage")
 	check(crits > 0 and crits < hits, "Critical chance doubles some hits")
+func _wells() -> void:
+	var sim := Battle.new(8, 781)
+	var h := sim.houses[0]
+	var rival := sim.houses[1]
+	var wells := sim.field.wells
+	var well := wells[0]
+	for house in sim.houses:
+		house.think = 100
+	h.army[0].pos = well.center
+	h.army[1].pos = well.center + Vector2.RIGHT
+	sim.tick()
+	check(well.owner == h.id and is_equal_approx(h.gold, 0.15), "Two spirits earn one well bonus")
+	rival.army[0].pos = well.center
+	sim.tick()
+	check(well.owner == Field.Well.CONTESTED and is_equal_approx(h.gold, 0.25)
+		and is_equal_approx(rival.gold, 0.2), "Contested wells pay neither side")
+	h.army[0].pos = h.home
+	h.army[1].pos = h.home
+	sim.tick()
+	check(well.owner == rival.id and is_equal_approx(rival.gold, 0.35), "Control transfers on departure")
+	rival.army[0].hp = 0
+	sim.tick()
+	check(well.owner == Field.Well.EMPTY and rival.income() == 1, "Dead spirits cannot hold a well")
+	for i in 3:
+		h.army[i].pos = wells[i].center
+	sim.tick()
+	check(wells[2].owner == h.id and not h.well_guards.has(wells[2]) and h.income() == 2,
+		"Only two wells pay at once")
+	h.army[0].pos = h.home
+	sim.tick()
+	check(h.well_guards.has(wells[2]) and h.income() == 2, "A spare well pays when another is lost")
+
+func _patrol() -> void:
+	var sim := Battle.new(2, 781)
+	var well := sim.field.wells[0]
+	check(sim.field.wells.size() == 1 and well.center == (sim.houses[0].home + sim.houses[1].home) / 2,
+		"Both duelists share one central well")
+	for i in 400:
+		sim.tick()
+		if well.owner == 1:
+			break
+	check(well.owner == 1 and sim.houses[1].income() == 1.5, "Bots take and earn from wells")
 
 func _upgrade_shortcuts() -> void:
 	var main := preload("res://game/main.gd").new()
@@ -210,7 +272,7 @@ func _commands() -> void:
 	u.waypoints = sim.field.path(u.pos, u.destination)
 	var old := u.pos
 	sim.tick()
-	check(h.kills == 1 and h.gold >= 2, "Kill bounty")
+	check(h.kills == 1 and is_equal_approx(h.gold, 0.1), "Kills count without paying gold")
 	for i in 5:
 		sim.tick()
 	check(u.pos.distance_to(u.destination) < old.distance_to(u.destination), "Resume after combat")

@@ -36,7 +36,11 @@ Spirits avoid cliffs and deep water. All other ground has equal movement speed. 
 
 ## Upgrades
 
-Earn one gold per second and two per defeated spirit. Dealing permanent damage earns a proportional share of 20 gold per sanctuary. Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
+Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to earn another **0.5 gold per second**. Up to two rings pay at once. A ring turns your color while you hold it and pays nobody while enemies are inside with you. Look for rings on the minimap and check your income next to your gold balance.
+
+Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of 20 gold per sanctuary.
+
+Every level costs **6 gold**, so ten minutes of passive income alone buys 100 levels. Hover to preview the bonus, click to buy one level or **Shift + click** to buy up to five affordable levels.
 
 Each stat gets full gains for the first 60 levels. One level adds 1% attack rate, 1.3% health, 0.9% spawn rate, 1.1% movement speed or one percentage point of double-damage chance. Later levels keep the same price and give progressively smaller gains. There is no level cap.
 

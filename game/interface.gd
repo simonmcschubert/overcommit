@@ -189,9 +189,10 @@ func _help() -> void:
 		_text(SHORTCUTS[i][0],p,18,GOLD)
 		_text(SHORTCUTS[i][1],p + Vector2(214,0),18)
 	_text("Cliffs and deep water block movement. Every army is visible.",corner + Vector2(46,528),18,MUTED)
-	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,557),18,MUTED)
-	_text("Earn gold over time, for kills and for damaging stone. Each level costs %d gold." % House.PRICE,corner + Vector2(46,586),18,MUTED)
-	_text("Each stat gives full gains through level %d, then smaller gains." % House.FULL_VALUE_LEVELS,corner + Vector2(46,615),18,MUTED)
+	_text("Candles recharge after 15 seconds of peace. Stone damage lasts.",corner + Vector2(46,553),18,MUTED)
+	_text("Earn 1 gold/s plus a share of 20 gold for damaging enemy stone.",corner + Vector2(46,578),18,MUTED)
+	_text("Station a spirit in a ring for +0.5/s. Up to 2 uncontested rings pay.",corner + Vector2(46,603),18,GOLD)
+	_text("Levels cost %d gold each. Gains shrink past level %d in each stat." % [House.PRICE, House.FULL_VALUE_LEVELS],corner + Vector2(46,628),18,MUTED)
 	_button("back","Back",Rect2(corner + Vector2(248,648),Vector2(300,54)),true)
 
 func _clock() -> String:
@@ -200,13 +201,14 @@ func _clock() -> String:
 func _hud() -> void:
 	var h := game.houses[0]
 	var bottom := size.y - 20
-	_panel(Rect2(20,18,820,66))
+	_panel(Rect2(20,18,908,66))
 	_text("◆  %d gold" % h.whole_gold(),Vector2(42,59),22,GOLD)
-	_text("%d / 50 spirits" % h.army.size(),Vector2(203,59),20)
-	_text("%d standing" % game.remaining,Vector2(385,59),20)
+	_text("+%.1f/s" % h.income(),Vector2(203,59),20,GOLD)
+	_text("%d / 50 spirits" % h.army.size(),Vector2(291,59),20)
+	_text("%d standing" % game.remaining,Vector2(473,59),20)
 	var total := h.total_levels()
-	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(552,59),20)
-	_text(_clock(),Vector2(742,59),21,GOLD)
+	_text("1 upgrade" if total == 1 else "%d upgrades" % total,Vector2(640,59),20)
+	_text(_clock(),Vector2(830,59),21,GOLD)
 	_button("pause","Pause   Esc",Rect2(size.x-156,18,136,54))
 	_map()
 	_panel(Rect2(20, bottom - 245, 270, 42))
@@ -282,6 +284,12 @@ func _map() -> void:
 		draw_set_transform(minimap.position + b.center * ratio,0,b.radii * ratio)
 		draw_circle(Vector2.ZERO,1,Color("336473") if b.lake else Color("786454"))
 	draw_set_transform(Vector2.ZERO)
+	for well in game.field.wells:
+		var center := minimap.position + well.center * ratio
+		draw_circle(center, 7, Color("161111"))
+		draw_circle(center, 5.5, Battlefield.well_color(well), false, 2, true)
+		if well.owner == Field.Well.CONTESTED:
+			draw_line(center + Vector2(-4, 4), center + Vector2(4, -4), Color.WHITE, 2, true)
 	for h in game.houses:
 		if h.hp <= 0:
 			continue
