@@ -9,7 +9,7 @@ var destination: Vector2
 var waypoints := PackedVector2Array()
 var rejoin := false
 var pursuit_origin: Vector2
-var recall := false
+var move_only := false
 var disengage := 0.0
 var cooldown := 0.0
 var face := 1.0

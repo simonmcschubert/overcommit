@@ -8,11 +8,15 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 
 func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
 	_bot_count()
 	_navigation()
 	_economy()
 	_upgrade_shortcuts()
 	_commands()
+	_shortcuts()
 	_fight()
 	_endings()
 	print("Overcommit tests: %d failures" % failures)
@@ -112,10 +116,65 @@ func _commands() -> void:
 	check(u.pos.x < u.previous.x and enemy.hp == 60, "New movement disengages")
 	h.rally = target
 	sim.recall_all(h)
-	check(h.rally == h.home and u.recall, "Retreat overrides rally")
+	check(h.rally == h.home and u.move_only, "Retreat overrides rally")
 	for i in 60:
 		sim.tick()
-	check(not u.recall and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
+	check(not u.move_only and u.pos.distance_to(h.home) < 9, "Retreat reaches home")
+
+func _shortcuts() -> void:
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.bells.enabled = false
+	main.ui.bots = 1
+	main.size = Vector2(1440, 960)
+	seed(414)
+	main.start()
+	var h := main.game.houses[0]
+	var u := h.army[0]
+	var enemy := main.game.houses[1].army[0]
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_Q
+	main._input(key)
+	check(main.board.selected == h.army, "Q selects the entire army")
+
+	main.board.selected.assign([u])
+	h.army.resize(2)
+	h.army[1].pos = h.home + Vector2.UP * 8
+	u.pos = h.home.round()
+	var target := u.pos + Vector2.DOWN * 7
+	# Place the minimap under the headless pointer at the chosen destination.
+	main.ui.minimap = Rect2(main.get_local_mouse_position() - target, Field.SIZE)
+	h.rally = target
+	enemy.pos = u.pos + Vector2.DOWN * 2
+	key.keycode = KEY_E
+	main._input(key)
+	main.game.tick()
+	check(u.destination.is_equal_approx(target) and u.cooldown > 0, "E attacks immediately on the way to the pointer")
+	var hp := enemy.hp
+	key.keycode = KEY_R
+	main._input(key)
+	for i in 28:
+		main.game.tick()
+	check(u.pos.is_equal_approx(target) and enemy.hp == hp, "R moves to the pointer without fighting")
+	check(h.rally == target and h.army[1].waypoints.is_empty(), "R leaves the rally and unselected spirits alone")
+	enemy.pos = target + Vector2.RIGHT * 2
+	main.game.tick()
+	check(u.cooldown > 0, "Spirits fight again after arriving")
+	key.keycode = KEY_X
+	main._input(key)
+	check(h.rally == h.home, "X resets rally")
+	for spirit in h.army:
+		check(spirit.move_only and spirit.destination.distance_to(h.home) < 5, "X recalls everyone")
+
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	var width := main.board.ground.zoom_width
+	for button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		wheel.button_index = button
+		main._input(wheel)
+		check(main.board.ground.zoom_width == width, "Wheel input leaves the view unchanged")
+	main.free()
 
 func _fight() -> void:
 	var sim := Battle.new(8, 144)
