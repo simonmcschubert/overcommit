@@ -9,20 +9,36 @@ signal warning
 enum Order { ATTACK_MOVE, RETREAT }
 enum Dispatch { ONE, HALF, HOME, ALL_IN, REGROUP }
 
+class Flag:
+	var ready: Array[Spirit] = []
+	var guarded := false
+
+	func count() -> int:
+		return ready.size() + int(guarded)
+
 # The command bar and the orders use the same snapshot of available spirits.
 class Forces:
 	var home: Array[Spirit] = []
 	var army: Array[Spirit] = []
 	var mobile: Array[Spirit] = []
 	var guards: Dictionary[Field.Well, Spirit] = {}
+	var flags: Dictionary[Vector2, Flag] = {}
 
-	func group(kind: Dispatch) -> Array[Spirit]:
+	func group(kind: Dispatch, source := Vector2.INF) -> Array[Spirit]:
+		if kind == Dispatch.ALL_IN:
+			return army
+		if kind == Dispatch.REGROUP:
+			return mobile
+		var ready := home
+		if source != Vector2.INF:
+			# A flag can vanish in combat between choosing it and sending.
+			if not flags.has(source):
+				return []
+			ready = flags[source].ready
 		match kind:
-			Dispatch.ONE: return home.slice(0, 1)
-			Dispatch.HALF: return home.slice(0, ceili(home.size() / 2.0))
-			Dispatch.HOME: return home
-			Dispatch.ALL_IN: return army
-			Dispatch.REGROUP: return mobile
+			Dispatch.ONE: return ready.slice(0, 1)
+			Dispatch.HALF: return ready.slice(0, ceili(ready.size() / 2.0))
+			Dispatch.HOME: return ready
 		return []
 
 enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
@@ -128,11 +144,14 @@ func _spawn(h: House, area := -1) -> void:
 		territories.areas[area].enter(unit)
 		unit.goal = area
 	if h.rally != h.home:
-		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, Order.ATTACK_MOVE)
+		_order(unit, h.rally, Order.ATTACK_MOVE, null, Vector2.from_angle(angle) * 1.3)
 
-func _order(u: Spirit, goal: Vector2, mode: Order, formation: Field.Formation = null) -> void:
+func _order(u: Spirit, goal: Vector2, mode: Order, formation: Field.Formation = null,
+		offset := Vector2.ZERO) -> void:
 	u.attacking_home = false
-	u.destination = field.open_point(goal)
+	if u.team == 0:
+		u.flag = goal if mode == Order.ATTACK_MOVE and goal != houses[0].home else Vector2.INF
+	u.destination = field.open_point(goal + offset)
 	u.waypoints = field.path(u.pos, u.destination, formation)
 	u.rejoin = false
 	u.retreating = mode == Order.RETREAT
@@ -145,7 +164,7 @@ func order(group: Array, target: Vector2, mode := Order.ATTACK_MOVE) -> void:
 		if u.hp <= 0:
 			continue
 		var distance := (2.9 if mode == Order.RETREAT else 0.0) + 0.70 * sqrt(i)
-		_order(u, target + Vector2.from_angle(i * 2.39996) * distance, mode, formation)
+		_order(u, target, mode, formation, Vector2.from_angle(i * 2.39996) * distance)
 		u.attacking_home = u.team != 0 and target == houses[0].home
 		i += 1
 
@@ -160,15 +179,24 @@ func forces() -> Forces:
 		var well := field.well_at(u.pos)
 		if well and not available.guards.has(well):
 			available.guards[well] = u
-			continue
-		available.mobile.append(u)
+		else:
+			available.mobile.append(u)
 		# A second order from home must not redirect spirits still on their way out.
-		if not well and h.at_home(u.pos):
-			if u.waypoints.is_empty() or u.retreating or h.at_home(u.destination):
+		if u.flag == Vector2.INF:
+			if not well and h.at_home(u.pos):
 				available.home.append(u)
+			continue
+		if not available.flags.has(u.flag):
+			available.flags[u.flag] = Flag.new()
+		var flag := available.flags[u.flag]
+		# Protect a resident guard, without detaching troops marching past.
+		if well and well.contains(u.flag) and not flag.guarded:
+			flag.guarded = true
+		else:
+			flag.ready.append(u)
 	return available
 
-func dispatch(kind: Dispatch, at: Vector2) -> int:
+func dispatch(kind: Dispatch, at: Vector2, source := Vector2.INF) -> int:
 	var available := forces()
 	if kind == Dispatch.REGROUP:
 		# A spirit crossing a ring might still have an order to leave it.
@@ -176,7 +204,9 @@ func dispatch(kind: Dispatch, at: Vector2) -> int:
 			var guard := available.guards[well]
 			if not well.contains(guard.destination):
 				_order(guard, well.center, Order.ATTACK_MOVE)
-	var group := available.group(kind)
+			else:
+				guard.flag = well.center
+	var group := available.group(kind, source)
 	order(group, at)
 	return group.size()
 

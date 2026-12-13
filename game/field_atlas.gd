@@ -6,6 +6,7 @@ const SYMBOLS := preload("res://art/field_atlas.svg")
 const INK := Color("0b1318")
 const IVORY := Color("fff6df")
 const GOLD := Color("ffd164")
+const FLAG_COLOR := Color("7cffee")
 
 var canvas: GameCanvas
 var area: Rect2
@@ -16,6 +17,7 @@ var hint := ""
 var relief: ImageTexture
 var phase := -1.0
 var markers: Array[Rect2] = []
+var flag_boxes: Dictionary[Vector2, Rect2] = {}
 var trim := StyleBoxFlat.new()
 
 func _init(owner: GameCanvas) -> void:
@@ -73,7 +75,7 @@ func _color(team: int) -> Color:
 	var color: Color = Battlefield.PALETTE[team]
 	return color.lightened(0.32) if color.v < 0.7 else color
 
-func _spirits(h: House) -> int:
+func _spirits(h: House, source: Vector2) -> int:
 	var color := _color(h.id)
 	var guards := 0
 	var nearby := 0
@@ -83,6 +85,8 @@ func _spirits(h: House) -> int:
 			guards += 1
 			continue
 		var p := _point(u.pos)
+		if h.id==0 and source!=Vector2.INF and u.flag==source:
+			Battlefield.dot(canvas, p, 3.8, GOLD)
 		Battlefield.dot(canvas, p, 2.5, INK)
 		Battlefield.dot(canvas, p, 1.8, color)
 		var distance := p.distance_squared_to(pointer)
@@ -157,6 +161,40 @@ func _flag(h: House) -> void:
 	if bounds.has_point(pointer):
 		hint = "Rally point for new spirits"
 
+func _command_flags(forces: Battle.Forces, source: Vector2) -> void:
+	flag_boxes.clear()
+	for at in forces.flags:
+		var p := _point(at)
+		var objective := markers.any(func(r: Rect2): return r.get_center().is_equal_approx(p))
+		# A pennant outside the objective leaves the ring or sanctuary visible.
+		var dir := Vector2.ONE
+		for side: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+			var box := Rect2(p+Vector2(8,8)*side,Vector2(8,8)*side).abs().grow(1)
+			if not area.encloses(box):
+				continue
+			dir = side
+			flag_boxes[at] = box
+			if not markers.any(func(r: Rect2): return box.intersects(r) and not r.get_center().is_equal_approx(p)):
+				break
+		if not flag_boxes.has(at):
+			continue
+		markers.append(flag_boxes[at])
+		var pole := p+Vector2(8,8)*dir
+		var top := pole+Vector2(0,8)*dir
+		var start := p+Vector2(5,5)*dir if objective else p
+		var points := PackedVector2Array([start,pole,top,top+Vector2(8,-3)*dir,top+Vector2(0,-6)*dir])
+		var color := GOLD if at==source else FLAG_COLOR
+		canvas.draw_polyline(points,INK,4,true)
+		canvas.draw_polyline(points,color,1.5,true)
+		canvas.draw_colored_polygon(points.slice(2),color)
+		if not objective:
+			Battlefield.dot(canvas,p,3,INK)
+			Battlefield.dot(canvas,p,2,color)
+	if forces.flags.has(source):
+		var p := _point(source)
+		canvas.draw_circle(p,12,INK,false,4,true)
+		canvas.draw_circle(p,12,GOLD,false,2,true)
+
 static func next_raid(game: Battle) -> int:
 	var first := -1
 	for team in game.incoming:
@@ -217,7 +255,7 @@ func _raids(game: Battle, order_marker: Rect2) -> void:
 			markers.append(order_marker)
 		_timer(timed, ceili(game.incoming[first].eta), _color(first))
 
-func draw(board: Battlefield, bounds: Rect2) -> void:
+func draw(board: Battlefield, bounds: Rect2, forces: Battle.Forces, source: Vector2) -> void:
 	area = bounds
 	ratio = area.size / Field.SIZE
 	pointer = canvas.get_local_mouse_position()
@@ -235,13 +273,14 @@ func draw(board: Battlefield, bounds: Rect2) -> void:
 	# Draw all armies first so no team can cover another team's sanctuary.
 	var defenders: Array[int] = []
 	for h in game.houses:
-		defenders.append(_spirits(h) if h.hp > 0 else 0)
+		defenders.append(_spirits(h,source) if h.hp > 0 else 0)
 	_flag(game.houses[0])
 	for h in game.houses:
 		if h.hp > 0:
 			_sanctuary(h, defenders[h.id])
 	for well in game.field.wells:
 		_ring(well, board)
+	_command_flags(forces,source)
 	var order_marker := board.draw_order(canvas,_point(board.order_at),area)
 	_raids(game,order_marker)
 	if not area.has_point(pointer):

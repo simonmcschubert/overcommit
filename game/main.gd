@@ -93,8 +93,10 @@ func _key(event: InputEventKey) -> void:
 	elif key == KEY_ESCAPE:
 		match ui.mode:
 			Mode.PLAY:
-				if ui.pending != "":
+				if ui.pending != "" or ui.source != Vector2.INF:
 					ui.pending = ""
+					ui.source = Vector2.INF
+					ui.flash("Sending from home", 1.0)
 				else:
 					_action("pause")
 			Mode.CUSTOM: _action("cancel_build")
@@ -122,10 +124,34 @@ func _key(event: InputEventKey) -> void:
 		elif game is Conquest:
 			if id in ["Q","E","R"]:
 				_command(get_local_mouse_position(),id)
+		elif key == KEY_F or key == KEY_TAB:
+			_choose_flag(key == KEY_TAB)
 		elif key == KEY_X:
 			_action("X")
 		elif id in GameUI.COMMANDS:
 			_command(get_local_mouse_position(), id)
+
+func _choose_flag(cycle: bool) -> void:
+	var forces := game.forces()
+	var target := Vector2.INF
+	if cycle:
+		# Keep the pointer and camera on the destination while browsing sources.
+		var choices: Array[Vector2] = []
+		for at in forces.flags:
+			if not forces.flags[at].ready.is_empty():
+				choices.append(at)
+		choices.sort()
+		if not choices.is_empty():
+			target = choices[(choices.find(ui.source) + 1) % choices.size()]
+	else:
+		target = ui.flag_at(get_local_mouse_position(), forces)
+	if target == Vector2.INF:
+		ui.flash("No flags ready" if cycle else "Point at a flag or press Tab", 1.2)
+		return
+	ui.pending = ""
+	ui.source = target
+	ui.expires = 0.0
+	sounds.play(392,-20)
 
 func _action(id: String, shift := false) -> void:
 	if ui.updater.busy():
@@ -188,6 +214,7 @@ func _action(id: String, shift := false) -> void:
 			ui.raids_expanded = not ui.raids_expanded
 		"X":
 			ui.pending = ""
+			ui.source = Vector2.INF
 			board.order_time = -1.0
 			game.recall_all(game.houses[0])
 			sounds.play(294)
@@ -258,6 +285,18 @@ func _mouse(event: InputEventMouseButton) -> void:
 			panning = true
 			_focus(_map_point(p))
 
+# An overlapping flag must not intercept an order aimed at a landmark.
+func _classic_target(pixel: Vector2, at: Vector2, mini: bool) -> Vector2:
+	for h in game.houses:
+		if h.hp > 0 and (at.distance_to(h.home) < 3.5 if mini else board.on_base(h, pixel)):
+			return h.home
+	at = game.field.open_point(at)
+	var well := game.field.well_at(at)
+	if well:
+		return well.center
+	var flag := ui.flag_at(pixel, game.forces(), false)
+	return at if flag == Vector2.INF else flag
+
 func _command(pixel: Vector2, id: String) -> void:
 	if not ui.can_target(pixel):
 		return
@@ -268,21 +307,21 @@ func _command(pixel: Vector2, id: String) -> void:
 		if Rect2(Vector2.ZERO,Field.SIZE).has_point(at):
 			_area_command(game, game.territories.nearest(at), id)
 		return
-	if not mini:
-		for h in game.houses:
-			if h.hp > 0 and board.on_base(h, pixel):
-				at = h.home
-				break
-	at = game.field.open_point(at)
+	var source := ui.source
+	ui.source = Vector2.INF
+	at = _classic_target(pixel, at, mini)
 	if id == "C":
 		var me := game.houses[0]
 		me.rally = me.home if at.distance_to(me.home) < 3.5 else at
 		ui.flash("Rally at home" if me.rally == me.home else "Rally point set")
 	else:
-		var sent := game.dispatch(GameUI.SEND[id], at)
+		var sent := game.dispatch(GameUI.SEND[id], at, source)
 		if sent == 0:
 			board.order_time = -1.0
-			ui.flash("No spirits available for " + GameUI.COMMANDS[id][0], 1.5)
+			if source != Vector2.INF and id in ["1", "2", "3"]:
+				ui.flash("No spirits ready at that flag", 1.5)
+			else:
+				ui.flash("No spirits available for " + GameUI.COMMANDS[id][0], 1.5)
 			return
 		ui.flash("%s   ·   %d sent" % [GameUI.COMMANDS[id][0], sent], 1.2)
 	board.order_at = at

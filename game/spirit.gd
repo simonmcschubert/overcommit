@@ -6,6 +6,8 @@ var pos: Vector2
 var previous: Vector2
 var hp: float
 var destination: Vector2
+# Shared order target, before each spirit gets its formation offset.
+var flag := Vector2.INF
 var attacking_home := false
 var waypoints := PackedVector2Array()
 var rejoin := false

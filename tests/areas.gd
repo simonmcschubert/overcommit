@@ -210,10 +210,10 @@ func _controls(root: Window) -> void:
 	var key := InputEventKey.new()
 	key.pressed = true
 	main.ui.minimap = Rect2(main.get_local_mouse_position()-home,Field.SIZE)
-	for code in [KEY_Q,KEY_Q,KEY_Q,KEY_C,KEY_X,KEY_1]:
+	for code in [KEY_Q,KEY_Q,KEY_Q,KEY_C,KEY_X,KEY_1,KEY_F,KEY_TAB]:
 		key.keycode = code
 		main._input(key)
-	check(sim.ready_count()==5 and sim.houses[0].army[0].goal==sim.territories.starts[0],
+	check(sim.ready_count()==5 and sim.houses[0].army[0].goal==sim.territories.starts[0] and main.ui.notice.is_empty(),
 		"Q toggles selection, reserved and classic keys do nothing")
 	var target := Field.SIZE/2
 	main.ui.minimap.position = main.get_local_mouse_position()-target

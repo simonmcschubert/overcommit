@@ -31,6 +31,9 @@ var expires := 0.0
 var minimap := Rect2()
 var atlas := FieldAtlas.new(self)
 var pending := ""
+var source := Vector2.INF
+var flag_boxes: Dictionary[Vector2, Rect2] = {}
+var label_boxes: Array[Rect2] = []
 var danger_until := 0.0
 var raids_expanded := false
 var hud_panels: Array[Rect2] = []
@@ -45,6 +48,29 @@ func can_target(point: Vector2) -> bool:
 		if rect.has_point(point):
 			return false
 	return Rect2(Vector2.ZERO,size).has_point(point)
+
+# F accepts the whole badge and the ground around its pole. Aiming an
+# order uses a smaller radius so nearby ground remains reachable.
+func flag_at(pixel: Vector2, forces: Battle.Forces, picking := true) -> Vector2:
+	if forces.flags.is_empty() or not can_target(pixel):
+		return Vector2.INF
+	var mini := minimap.has_point(pixel)
+	var boxes := atlas.flag_boxes if mini else flag_boxes
+	var best := (15.0 if mini else 52.0) if picking else (5.0 if mini else 28.0)
+	var result := Vector2.INF
+	for at in forces.flags:
+		var anchor := minimap.position + at / Field.SIZE * minimap.size if mini else board.pos(at)
+		var distance := pixel.distance_to(anchor)
+		if boxes.has(at):
+			var box := boxes[at]
+			if box.has_point(pixel):
+				return at
+			if picking:
+				distance = minf(distance, pixel.distance_to(box.get_center()))
+		if distance < best:
+			best = distance
+			result = at
+	return result
 
 func flash(message: String, seconds := 2.0) -> void:
 	notice = message
@@ -61,6 +87,8 @@ func _bonus(h: House, stat: int, extra := 0) -> String:
 
 func _hud() -> void:
 	var h := game.houses[0]
+	var forces := null if game is Conquest else game.forces()
+	label_boxes.clear()
 	var width := minf(1584,size.x-32)
 	var left := (size.x-width)/2
 	var bottom := size.y-10
@@ -75,7 +103,7 @@ func _hud() -> void:
 		var at := (p-minimap.position)/minimap.size*Field.SIZE if minimap.has_point(p) else board.ground.pick(p,size)
 		board.pointed_area = game.territories.nearest(at) if can_target(p) and Rect2(Vector2.ZERO,Field.SIZE).has_point(at) else -1
 	_plate(map_frame,TILE,INK,BRASS,8)
-	atlas.draw(board,minimap)
+	atlas.draw(board,minimap,forces,source)
 	_map_status(h)
 	_plate(deck,Color("1b3042fc"),Color("0b1623fc"),BRASS,9)
 	var orders_width := roundf(deck.size.x * 0.437)
@@ -83,8 +111,6 @@ func _hud() -> void:
 	draw_line(Vector2(divider,deck.position.y+12),Vector2(divider,bottom-12),LINE)
 	if game is Conquest:
 		_area_orders(game,deck.position+Vector2(12,4),orders_width-24)
-	else:
-		_orders(deck.position+Vector2(12,4),orders_width-24)
 	_upgrades(h,Vector2(divider+12,deck.position.y+4),deck.end.x-divider-24)
 	if game is Conquest:
 		_area_labels(game)
@@ -97,6 +123,8 @@ func _hud() -> void:
 		_icon(Icon.ALERT,warning.position+Vector2(23,21),21)
 		_left("Home under attack   ·   X to retreat",warning.position+Vector2(43,21),16,IVORY,bold)
 	_map_labels()
+	var over := _command_flags(forces)
+	_orders(deck.position+Vector2(12,4),orders_width-24,forces,over)
 
 func _resources(h: House) -> void:
 	_panel(resources)
@@ -146,19 +174,38 @@ func _map_status(h: House) -> void:
 		_plate(box,TILE,INK,BRASS)
 		_text(message,box.get_center(),17,IVORY if message==atlas.hint else GOLD)
 
-func _orders(at: Vector2, width: float) -> void:
-	var forces := game.forces()
+func _orders(at: Vector2, width: float, forces: Battle.Forces, over: Vector2) -> void:
 	var row := at + Vector2(width/2,13)
 	if pending!="":
 		_text("%s   ·   Click a destination   ·   Esc cancels" % COMMANDS[pending][0],row,17,GOLD,bold)
+	elif source != Vector2.INF:
+		var flag: Battle.Flag = forces.flags.get(source)
+		var info := "Flag lost   ·   Tab to switch   ·   Esc for home"
+		if flag and flag.ready.is_empty():
+			info = "Guard stays here   ·   Tab to switch   ·   Esc for home"
+		elif flag:
+			var rival := game.field.homes.find(source)
+			var name := "Ring" if game.field.well_at(source) else "Flag"
+			if rival > 0:
+				name = "Rival %d" % (rival+1)
+			info = "%s   ·   %d ready" % [name,flag.ready.size()]
+			if flag.guarded:
+				info += "   ·   1 guard"
+			info += "   ·   1–3 send   ·   Esc cancels"
+		_text(info,row,16,GOLD,bold)
 	elif game.elapsed<expires:
 		_text(notice,row,17,GOLD,bold)
 	elif hovered in COMMANDS:
 		_text(COMMANDS[hovered][1],row,17,IVORY)
-	elif notice.is_empty() and game.elapsed<5:
+	elif forces.flags.is_empty() and notice.is_empty() and game.elapsed<5:
 		_text("Point at a gold ring and press 1 to send a spirit",row,17,GOLD,bold)
 	else:
-		_left("Orders",at+Vector2(2,13),19,IVORY,bold)
+		if forces.flags.is_empty():
+			_left("Orders",at+Vector2(2,13),19,IVORY,bold)
+		elif over!=Vector2.INF:
+			_left("F  Pick flag (%d)   ·   Tab  Cycle" % forces.flags[over].count(),at+Vector2(2,13),16,FieldAtlas.FLAG_COLOR,bold)
+		else:
+			_left("F  Pick flag    ·    Tab  Cycle",at+Vector2(2,13),16,IVORY,bold)
 		_right("%d ready at home" % forces.home.size(),at+Vector2(width-2,13),16,MUTED)
 
 	var step := (width+6)/4
@@ -167,7 +214,7 @@ func _orders(at: Vector2, width: float) -> void:
 		var id: String = keys[index]
 		var box := Rect2(at+Vector2((index%4)*step,30+(index/4)*56),Vector2(step-6,51))
 		buttons[id] = box
-		var active: bool = pending==id
+		var active: bool = pending==id or (pending=="" and source!=Vector2.INF and id in ["1","2","3"])
 		var bg := Color("75412b") if active else TILE
 		if hovered==id:
 			bg = bg.lightened(0.10)
@@ -179,7 +226,7 @@ func _orders(at: Vector2, width: float) -> void:
 		var title: String = "Home" if home else COMMANDS[id][0]
 		var count := -1
 		if id in SEND:
-			count = forces.group(SEND[id]).size()
+			count = forces.group(SEND[id],source).size()
 			_right(str(count),p+Vector2(box.size.x-22,0),19,IVORY if count else MUTED,bold)
 		else:
 			var icon: int = {"C":Icon.FLAG,"X":Icon.RECALL,"home":Icon.HOME}[id]
@@ -324,6 +371,44 @@ func _incoming() -> void:
 		var dy := -3 if raids_expanded else 3
 		draw_polyline([tip+Vector2(-6,-dy),tip+Vector2(0,dy),tip+Vector2(6,-dy)],GOLD,2,true)
 
+func _command_flags(forces: Battle.Forces) -> Vector2:
+	flag_boxes.clear()
+	for at in forces.flags:
+		var p := board.pos(at)
+		if not can_target(p) or minimap.has_point(p):
+			continue
+		# Keep badges clear of the fight, income labels and other flags.
+		var span := 108 if game.field.homes.has(at) or game.field.well_at(at) else 50
+		for offset: Vector2 in [Vector2(span,-56),Vector2(-span,-56),Vector2(span,46),Vector2(-span,46)]:
+			var box := Rect2((p+offset-Vector2(33,16)).round(),Vector2(66,32))
+			if _label_opacity(box)<0.8 or label_boxes.any(func(r: Rect2): return r.intersects(box.grow(3))):
+				continue
+			flag_boxes[at] = box
+			label_boxes.append(box)
+			break
+	var over := flag_at(get_local_mouse_position(),forces)
+	if over!=Vector2.INF and over!=source and minimap.has_point(get_local_mouse_position()):
+		var anchor := minimap.position + over / Field.SIZE * minimap.size
+		draw_circle(anchor,11,FieldAtlas.FLAG_COLOR,false,1.5,true)
+	for at in flag_boxes:
+		var p := board.pos(at)
+		var box := flag_boxes[at]
+		var center := box.get_center()
+		var color := GOLD if at==source else FieldAtlas.FLAG_COLOR
+		var tip := center - Vector2(signf(center.x-p.x)*28,0)
+		draw_line(p,tip,INK,4,true)
+		draw_line(p,tip,color,1.8,true)
+		draw_circle(p,5,INK,true,-1,true)
+		draw_circle(p,3,color,true,-1,true)
+		if at==source or at==over:
+			_plate(box.grow(3),INK,INK,color,6)
+			draw_circle(p,14,color,false,2,true)
+		var bg := color if at==source else INK
+		_plate(box,bg,bg,color,5)
+		_icon(Icon.FLAG,center+Vector2(-18,0),21,INK if at==source else color)
+		_text(str(forces.flags[at].count()),center+Vector2(10,0),17,INK if at==source else IVORY,bold)
+	return over
+
 # Place world labels after the panels so they respect this frame's layout.
 func _map_labels() -> void:
 	for h in game.houses:
@@ -378,6 +463,7 @@ func _banner(at: Vector2, label: String, color: Color, h: House = null, ring: Ba
 	var fade := _label_opacity(bounds)
 	if fade == 0:
 		return
+	label_boxes.append(bounds)
 	if ring and ring.side==Vector2.ZERO:
 		fade *= 0.3
 	var shape := PackedVector2Array([at+Vector2(-half,0),at+Vector2(12-half,-14),at+Vector2(half-12,-14),
