@@ -131,9 +131,9 @@ Each stat gets full gains for the first 60 levels. One level adds 1.3% health, 0
 
 ### Auto-buy
 
-Choose a build below the upgrades to spend available gold immediately. The build repeats its purchase order, waiting until you can afford the next level. Rivals use the same builds and prices.
+Choose a build below the upgrades to spend available gold immediately. Each preset upgrades its lowest-level stat first. Ties follow the order below. Rivals use the same builds and prices.
 
-| Build | Purchase order |
+| Build | Order for tied levels |
 | --- | --- |
 | Tank | Health → Regeneration → Crit chance |
 | Swarm | Health → Spawn rate → Crit chance |
@@ -142,9 +142,11 @@ Choose a build below the upgrades to spend available gold immediately. The build
 | Sustained | Attack rate → Damage → Regeneration |
 | Balanced | All six, from left to right |
 
-**Custom** pauses the battle while you pick any combination in order. Click again to remove a stat. **Apply** starts buying and **Esc** cancels. The game remembers your custom order for the rest of the match.
+For example, if you switch from Swarm to Tank with Health and Crit chance at level 5 and Regeneration at 0, Tank buys only Regeneration until it reaches level 5. Then it starts with Health again.
 
-Click a stat or press **Alt + 1–6** to buy it once before resuming the cycle. Repeat to cancel a pending purchase. Switch builds at any time or choose **Manual** to save gold. Switching clears a pending override and keeps your levels.
+**Custom** pauses the battle while you pick any combination in order. Click again to remove a stat. **Apply** repeats your exact order regardless of levels and **Esc** cancels. The game remembers your custom order for the rest of the match.
+
+Click a stat or press **Alt + 1–6** to buy it once before auto-buy resumes. Repeat to cancel a pending purchase. Switch builds at any time or choose **Manual** to save gold. Switching clears a pending override and keeps your levels.
 
 Ten minutes of passive income gives you 600 gold. That buys 54 levels in one stat, 67 in Brawler, 75 in a three-stat build or 86 in Balanced. All upgrades and prices reset each match. Only settings and lifetime statistics persist in `user://settings.cfg`.
 

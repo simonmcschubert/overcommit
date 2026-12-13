@@ -308,7 +308,7 @@ func _info(h: House, index: int, amount: int) -> void:
 		_left(action,p+Vector2(0,90),17,GOLD)
 	else:
 		_left("Auto-buy   ·   "+Build.keys()[index].capitalize(),p,21,IVORY,bold)
-		var hint := "Repeat this order as gold comes in."
+		var hint := "Lowest level first. Ties follow this order."
 		if index==Build.MANUAL:
 			hint = "Stop auto-buy and keep your levels."
 		elif index==Build.CUSTOM:

@@ -410,8 +410,15 @@ func _upgrade_prices() -> void:
 	check(h.levels[Stat.HEALTH] == 11 and h.gold == 0 and h.priorities[0] == Stat.SPAWN, "Auto pays the new price before alternating")
 
 	var bot := sim.houses[1]
+	bot.set_build(Build.SWARM)
+	bot.gold = 90
+	bot.auto_buy()
 	bot.set_build(Build.TANK)
-	bot.levels[Stat.HEALTH] = 5
+	check(bot.next_stat() == Stat.REGEN, "Tank targets regeneration after switching from Swarm")
+	bot.gold = 30
+	bot.auto_buy()
+	check(bot.levels == [5,5,0,0,5,5] and bot.next_stat() == Stat.HEALTH,
+		"Regeneration catches up before Tank resumes its listed order")
 	bot.gold = 6
 	bot.auto_buy()
 	check(bot.levels[Stat.HEALTH] == 5 and bot.gold == 6, "Bot saves for its next health upgrade")
@@ -633,7 +640,7 @@ func _auto_upgrades() -> void:
 	check(h.one_off == -1 and h.priorities == [Stat.HEALTH, Stat.SPAWN, Stat.CRIT], "Switching clears a pending override")
 	h.gold = 18
 	main.game.tick()
-	check(h.levels == [3,1,0,1,2,2], "Swarm only changes future purchases")
+	check(h.levels == [2,2,0,1,2,2], "Swarm catches up spawn rate and crit chance before buying health")
 	main._action("build7")
 	main._action("pick3")
 	main._action("pick0")
