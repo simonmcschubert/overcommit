@@ -70,6 +70,10 @@ func _hud() -> void:
 	resources = Rect2(16,16,638,62)
 	hud_panels.assign([resources,map_frame,deck])
 	_resources(h)
+	if game is Conquest:
+		var p := get_local_mouse_position()
+		var at := (p-minimap.position)/minimap.size*Field.SIZE if minimap.has_point(p) else board.ground.pick(p,size)
+		board.pointed_area = game.territories.nearest(at) if can_target(p) and Rect2(Vector2.ZERO,Field.SIZE).has_point(at) else -1
 	_plate(map_frame,TILE,INK,BRASS,8)
 	atlas.draw(board,minimap)
 	_map_status(h)
@@ -77,8 +81,14 @@ func _hud() -> void:
 	var orders_width := roundf(deck.size.x * 0.437)
 	var divider := deck.position.x+orders_width
 	draw_line(Vector2(divider,deck.position.y+12),Vector2(divider,bottom-12),LINE)
-	_orders(deck.position+Vector2(12,4),orders_width-24)
+	if game is Conquest:
+		_area_orders(game,deck.position+Vector2(12,4),orders_width-24)
+	else:
+		_orders(deck.position+Vector2(12,4),orders_width-24)
 	_upgrades(h,Vector2(divider+12,deck.position.y+4),deck.end.x-divider-24)
+	if game is Conquest:
+		_area_labels(game)
+		return
 	_incoming()
 	if game.elapsed < danger_until:
 		var warning := Rect2(16,87,334,42)
@@ -101,10 +111,16 @@ func _resources(h: House) -> void:
 	if speed>0 and speed<1:
 		spawn = "Spawn speed %d%%" % roundi(speed*100)
 	_left(spawn,at+Vector2(185,12),15 if speed<1 else 16,GOLD if speed<1 else MUTED)
-	_icon(Icon.STONE,at+Vector2(351,-12),19,IVORY)
-	_left("Stone %d" % ceili(h.hp),at+Vector2(370,-12),17,IVORY)
-	_icon(Icon.SHIELD,at+Vector2(351,12),19,Color("90dff4"))
-	_left("Shield %d" % ceili(h.shield),at+Vector2(370,12),17,LIGHT)
+	if game.territories:
+		_icon(Icon.FLAG,at+Vector2(351,-12),19,IVORY)
+		_left("1 area" if h.land==1 else "%d areas" % h.land,at+Vector2(370,-12),17,IVORY)
+		_icon(Icon.ARMY,at+Vector2(351,12),19,MUTED)
+		_left("Limit %d" % h.army_limit(),at+Vector2(370,12),17,LIGHT)
+	else:
+		_icon(Icon.STONE,at+Vector2(351,-12),19,IVORY)
+		_left("Stone %d" % ceili(h.hp),at+Vector2(370,-12),17,IVORY)
+		_icon(Icon.SHIELD,at+Vector2(351,12),19,Color("90dff4"))
+		_left("Shield %d" % ceili(h.shield),at+Vector2(370,12),17,LIGHT)
 	_icon(Icon.TIME,at+Vector2(505,-12),18,IVORY)
 	_left(_clock(),at+Vector2(523,-12),18,IVORY,bold)
 	_icon(Icon.SHRINE,at+Vector2(505,12),19,MUTED)
@@ -400,3 +416,104 @@ func _contest(at: Vector2, bar: Rect2, counts: Dictionary[int,int], fade: float)
 			var side := -1 if team==teams[0] else 1
 			_diamond(at+Vector2(side*86,0),6,color)
 			_text(str(counts[team]),at+Vector2(side*64,0),16,Color(LIGHT,fade),bold)
+
+func _area_orders(sim: Conquest, at: Vector2, width: float) -> void:
+	var ready := sim.ready_count()
+	_left("Area Control",at+Vector2(2,13),19,IVORY,bold)
+	_right("%d selected   ·   %d ready" % [sim.selected.size(),ready],at+Vector2(width,13),16,GOLD if ready else MUTED)
+	var step := (width+6)/3
+	for i in 3:
+		var box := Rect2(at+Vector2(step*i,32),Vector2(step-6,52))
+		var active := i==1 and ready>0
+		_plate(box,Color("824031") if active else TILE,INK,GOLD if active else LINE,5)
+		_keycap(["Q","E","R"][i],box.position+Vector2(24,26),26,GOLD)
+		_left(["Select","Send","All in"][i],box.position+Vector2(47,26),17,IVORY,bold)
+		if i>0:
+			_right(str(ready if i==1 else sim.houses[0].army.size()),box.end-Vector2(10,26),17,GOLD)
+	var hint := "Point at your area and press Q to select it." if sim.houses[0].land else "No land left. Use R to retake an area."
+	if not sim.selected.is_empty():
+		hint = "Q toggles areas. Point at a destination and press E."
+	if sim.elapsed < expires:
+		hint = notice
+	_left(hint,at+Vector2(2,104),16,IVORY)
+	var detail := "Space over the minimap jumps to that spot."
+	if board.pointed_area >= 0:
+		var a := sim.territories.areas[board.pointed_area]
+		detail = "Area %d   ·   " % (a.id+1)
+		if a.owner == 0:
+			var me := sim.houses[0]
+			detail += "%d stationed   ·   " % a.stationed(0)
+			detail += "Recruit in %.1fs" % ((1-a.spawn)*me.interval()*me.land) if me.spawn_multiplier()>0 else "Recruitment paused"
+		else:
+			detail += "Neutral" if a.owner < 0 else "Rival %d" % (a.owner+1)
+			if a.troops.is_empty():
+				detail += "   ·   Empty"
+			elif a.troops.size()==1:
+				var n := a.count(a.troops.keys()[0])
+				detail += "   ·   1 spirit" if n==1 else "   ·   %d spirits" % n
+			else:
+				detail += "   ·   Contested"
+	_left(detail,at+Vector2(2,129),16,GOLD)
+
+# Try both sides of the formation so the capture clock doesn't cover
+# arriving spirits. Keep the label inside the area it describes.
+func _area_label_box(center: Vector2, width: float, a: Territories.Area, placed: Array[Rect2]) -> Rect2:
+	var pixels := size.x/board.ground.zoom_width
+	var best := Rect2()
+	var fewest := INF
+	for offset in [Vector2(0,4.3),Vector2(0,-5),Vector2(-4.4,0),Vector2(4.4,0),Vector2.ZERO]:
+		var at: Vector2 = center+offset*pixels
+		var box := Rect2(at-Vector2(width/2,15),Vector2(width,30))
+		if _label_opacity(box)<0.4 or placed.any(func(other): return box.grow(6).intersects(other)):
+			continue
+		if not Geometry2D.is_point_in_polygon(board.ground.pick(at,size),a.polygon):
+			continue
+		var crowd := 0
+		for team in a.troops:
+			for u: Spirit in a.troops[team]:
+				if box.grow(pixels).has_point(board.pos(u.pos)+Vector2.UP*pixels*0.8):
+					crowd += 1
+		if crowd < fewest:
+			fewest = crowd
+			best = box
+		if not crowd:
+			break
+	return best
+
+func _area_labels(sim: Conquest) -> void:
+	var placed: Array[Rect2] = []
+	for a in sim.territories.areas:
+		if a.owner < 0 and a.troops.is_empty() and a.id != board.pointed_area:
+			continue
+		var point := board.pos(a.center)
+		var selected := a.id in sim.selected
+		var owner := "Neutral" if a.owner<0 else ("Yours" if a.owner==0 else "Rival %d" % (a.owner+1))
+		if selected:
+			owner = "Selected"
+		if a.troops.size()>1:
+			owner = "Fighting"
+		elif a.claimant >= 0:
+			owner = "Taking  %.1fs" % (Territories.CAPTURE_TIME-a.progress)
+		var teams := a.troops.keys()
+		teams.sort()
+		var width := 140.0 + 54*maxi(0,teams.size()-1)
+		if a.claimant >= 0 and teams.size()==1:
+			width += 32
+		var box := _area_label_box(point,width,a,placed)
+		if not box.has_area():
+			continue
+		placed.append(box)
+		var color: Color = Battlefield.PALETTE[a.owner] if a.owner>=0 else BRASS
+		_plate(box,Battlefield.INK,INK,GOLD if selected else color,8)
+		_left(owner,box.position+Vector2(10,15),16,IVORY,bold)
+		for i in teams.size():
+			var team: int = teams[i]
+			var p := box.end-Vector2(47+54*(teams.size()-1-i),15)
+			_diamond(p,6,Battlefield.PALETTE[team])
+			_left(str(a.count(team)),p+Vector2(10,0),15,LIGHT,bold)
+		if a.claimant>=0 or a.owner==0:
+			var ratio := a.progress/Territories.CAPTURE_TIME if a.claimant>=0 else a.spawn
+			var bar := Rect2(box.position.x+7,box.end.y-1,width-14,4)
+			draw_rect(bar.grow(1),INK)
+			bar.size.x *= ratio
+			draw_rect(bar,Battlefield.PALETTE[a.claimant] if a.claimant>=0 else GOLD)

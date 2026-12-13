@@ -23,3 +23,8 @@ func _init(id: int, faction: int, at: Vector2, health: float) -> void:
 	previous = at
 	hp = health
 	destination = at
+
+# Area Control orders belong to the spirits that received them.
+var area := -1
+var goal := -1
+var route := PackedInt32Array()

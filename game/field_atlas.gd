@@ -226,6 +226,11 @@ func draw(board: Battlefield, bounds: Rect2) -> void:
 	markers.clear()
 	var game := board.game
 	_terrain(game.field)
+	if game is Conquest:
+		_areas(game, board.pointed_area)
+		_camera(board.ground)
+		board.draw_order(canvas,_point(board.order_at),area)
+		return
 	_camera(board.ground)
 	# Draw all armies first so no team can cover another team's sanctuary.
 	var defenders: Array[int] = []
@@ -241,3 +246,51 @@ func draw(board: Battlefield, bounds: Rect2) -> void:
 	_raids(game,order_marker)
 	if not area.has_point(pointer):
 		hint = ""
+
+func _areas(sim: Conquest, pointed: int) -> void:
+	for a in sim.territories.areas:
+		var shape := PackedVector2Array()
+		for p in a.polygon:
+			shape.append(_point(p))
+		if a.owner >= 0:
+			canvas.draw_colored_polygon(shape,Color(_color(a.owner),0.73))
+		shape.append(shape[0])
+		canvas.draw_polyline(shape,Color("dce5d380"),1,true)
+	for edge in sim.territories.borders:
+		if edge.kind != Territories.Border.Kind.OPEN:
+			var p := _point(edge.start)
+			var q := _point(edge.end)
+			canvas.draw_line(p,q,INK,4,true)
+			canvas.draw_line(p,q,Color("62d4ff") if edge.kind == Territories.Border.Kind.LAKE else Color("dba66d"),1.6,true)
+	for a in sim.territories.areas:
+		if a.id == pointed or a.id in sim.selected:
+			var outline := PackedVector2Array()
+			for p in a.polygon:
+				outline.append(_point(p))
+			outline.append(outline[0])
+			canvas.draw_polyline(outline,GOLD if a.id in sim.selected else IVORY,2.4,true)
+		var center := _point(a.center)
+		for dest in a.headings():
+			var gate := _point(a.neighbors[dest].center())
+			var dir := center.direction_to(gate)
+			var at := gate - dir*3
+			var side := dir.orthogonal()*3
+			var mark := PackedVector2Array([at-dir*2-side,at+dir*2,at-dir*2+side])
+			canvas.draw_polyline(mark,INK,3.5,true)
+			canvas.draw_polyline(mark,IVORY,1.5,true)
+		if a.troops.size() > 1:
+			_symbol(Symbol.CONTESTED,center,Vector2(16,16))
+			if a.id == pointed:
+				var counts := PackedStringArray()
+				for team in a.troops:
+					var title := "You" if team==0 else "Rival %d" % (team+1)
+					counts.append("%s  %d" % [title,a.count(team)])
+				hint = "   ·   ".join(counts)
+		elif a.troops.size() == 1:
+			var team: int = a.troops.keys()[0]
+			var count := a.count(team)
+			canvas.draw_circle(center,8 if count<10 else 10,INK,true,-1,true)
+			canvas._text(str(count),center,12,_color(team).lightened(0.35),canvas.bold)
+		if a.claimant >= 0:
+			canvas.draw_arc(center,10,-PI/2,-PI/2+TAU*a.progress/Territories.CAPTURE_TIME,
+				24,_color(a.claimant),2.5,true)

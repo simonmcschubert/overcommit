@@ -69,6 +69,7 @@ class RingView:
 		return Vector2.ZERO
 
 var rings: Dictionary[Field.Well, RingView] = {}
+var pointed_area := -1
 var order_at := Vector2.ZERO
 var order_time := -1.0
 
@@ -252,6 +253,9 @@ func _draw() -> void:
 	var screen := Rect2(Vector2.ZERO, size)
 	draw_texture_rect_region(ground.get_texture(), screen, ground.region(size))
 	_landmarks(scale_px,screen)
+	if game is Conquest:
+		AreaView.field(self,game,scale_px)
+		return
 	for b in game.field.barriers:
 		var radius := b.radii * Vector2(1.0,Terrain.TILT) * scale_px
 		var frame := Rect2(pos(b.center) - radius, 2 * radius)
@@ -407,7 +411,7 @@ func _paint_armies() -> void:
 			var ratio := 1.0 - 0.55 * _density(place)
 			var point := Vector4(at.y - _height(u,kind,pixels*ratio), at.x, visible_units.size(), ratio)
 			var idle := u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin
-			if idle and at.y < front and h.at_home(u.pos):
+			if idle and not game.territories and at.y < front and h.at_home(u.pos):
 				rear.append(point)
 			else:
 				depth.append(point)

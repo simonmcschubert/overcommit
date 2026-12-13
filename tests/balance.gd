@@ -11,6 +11,7 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		rounds = maxi(1, args[0].to_int())
+	var areas := args.has("areas")
 	var durations: Array[int] = []
 	var purchases: Array[int] = []
 	var at_eight_minutes: Array[int] = []
@@ -18,7 +19,7 @@ func _init() -> void:
 	for run in rounds:
 		for seats: int in [8, 10, 12]:
 			var map_seed := seats * 1234 + run
-			var sim := Battle.new(seats, map_seed, true)
+			var sim := Conquest.new(seats, map_seed, true) if areas else Battle.new(seats, map_seed, true)
 			for i in 9000:
 				sim.tick()
 				if i + 1 == roundi(480 / Battle.DT):
