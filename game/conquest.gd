@@ -2,6 +2,7 @@ class_name Conquest
 extends Battle
 
 const Area = Territories.Area
+const ORDER_LIMIT := [1, 2, 3, 5, 8]
 var selected: Array[int] = []
 
 func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL,
@@ -143,10 +144,8 @@ func tick() -> void:
 		var h := houses[(i+first)%houses.size()]
 		if h.hp <= 0:
 			continue
-		if autopilot or h.id != 0:
-			h.think -= DT
-			if h.think <= 0:
-				_plan(h)
+		if _ready_to_plan(h):
+			_plan(h)
 		var heal := h.bonus(Stat.REGEN) * DT
 		var health := h.vitality()
 		for u in h.army:
@@ -179,7 +178,6 @@ func tick() -> void:
 # Fronts compete for reinforcements. Prefer free expansion early, then
 # concentrate a wave on an exposed neighbor instead of feeding it singles.
 func _plan(h: House) -> void:
-	h.think = rng.randf_range(3.0,5.0)
 	var sources: Array[Area] = []
 	var objectives: Array[Area] = []
 	for a in territories.areas:
@@ -196,13 +194,21 @@ func _plan(h: House) -> void:
 		return
 	# If the last rival has massed its army, build a wave instead of
 	# sending scattered recruits into the same fight one at a time.
-	if remaining == 2 and h.land * 4 >= territories.areas.size() * 3:
+	if bot_level >= Difficulty.HARD and remaining == 2 and h.land * 4 >= territories.areas.size() * 3:
 		for rival in houses:
 			if rival != h and h.army.size() < mini(2*rival.army.size(),h.army_limit()*3/4):
 				return
-	# Keep short supply lines. Neighboring groups can converge on a weak
-	# rival without pulling an entire empire away from its other fronts.
-	for src in sources:
+	# Easier rivals start on a random front. Stronger ones move their largest
+	# groups first so fresh recruits don't use up all the orders.
+	var opening: bool = elapsed < ATTACK_AFTER[bot_level]
+	var first := 0
+	if bot_level <= Difficulty.EASY:
+		first = rng.randi_range(0, sources.size()-1)
+	else:
+		sources.sort_custom(func(a: Area, b: Area): return a.stationed(h.id) > b.stationed(h.id))
+	var orders: int = ORDER_LIMIT[bot_level]
+	for i in sources.size():
+		var src := sources[(first+i)%sources.size()]
 		if src.troops.size()>1:
 			continue
 		var best := INF
@@ -211,25 +217,34 @@ func _plan(h: House) -> void:
 		for a in objectives:
 			if a == src:
 				continue
-			var enemies := 0
-			for team in a.troops:
-				if team != h.id:
-					enemies += a.count(team)
+			# One crossing only during the opening. A shortcut to distant neutral
+			# land could otherwise take the army through a rival's territory.
+			if opening and (a.owner >= 0 or not a.troops.is_empty() or a.id not in src.neighbors):
+				continue
 			var score := a.distance[src.id] + rng.randf()*0.8
 			if a.owner == h.id:
 				score -= 2.0 if h.style == Style.DEFENSIVE else 0.6
 			elif a.owner < 0:
 				score -= 3.0 if h.style == Style.EXPANSIONIST else 1.5
 			else:
-				score += minf(2.0, houses[a.owner].land * 0.3)
+				if bot_level >= Difficulty.HARD:
+					score += minf(2.0, houses[a.owner].land * 0.3)
 				if h.style == Style.AGGRESSIVE:
 					score -= 0.8
-			score += clampf((enemies-strength)*0.25,0,2.0 if h.style==Style.OPPORTUNIST else 1.0)
+			if bot_level >= Difficulty.NORMAL:
+				var enemies := 0
+				for team in a.troops:
+					if team != h.id:
+						enemies += a.count(team)
+				score += clampf((enemies-strength)*0.25,0,2.0 if h.style==Style.OPPORTUNIST else 1.0)
 			if score < best:
 				best = score
 				target = a
 		if not target or (strength < 3 and target.owner >= 0 and elapsed < h.next_wave):
 			continue
 		_dispatch_area(src, h.id, target.id)
+		orders -= 1
+		if orders == 0:
+			break
 	if elapsed >= h.next_wave:
 		h.next_wave = elapsed + 13.0

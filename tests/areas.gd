@@ -9,6 +9,8 @@ func check(ok: bool, message: String) -> void:
 
 func run(root: Window) -> int:
 	_maps()
+	_rival_orders()
+	_very_easy()
 	_orders()
 	_capture()
 	_growth()
@@ -57,6 +59,51 @@ func _maps() -> void:
 				map.areas[i].owner = -1
 			return
 	check(false,"Need a tie between two routes")
+
+func _rival_orders() -> void:
+	for level in Battle.Difficulty.values():
+		var sim := Conquest.new(2, 88, false, level)
+		var rival := sim.houses[1]
+		# One defended target and eleven occupied sources, with no neutral land.
+		for a in sim.territories.areas:
+			if a.owner < 0:
+				a.owner = rival.id
+				rival.land += 1
+				sim._spawn(rival, a.id)
+		var opening: int = [90, 60, 30, 0, 0][level]
+		if opening:
+			sim.elapsed = opening - Battle.DT
+			sim._plan(rival)
+			check(rival.army.all(func(u): return u.goal == u.area), "Wait when no neutral targets remain")
+		sim.elapsed = opening
+		rival.next_wave = 0
+		sim._plan(rival)
+		var sent := 0
+		for a in sim.territories.areas:
+			if a.owner == rival.id and a.stationed(rival.id) == 0:
+				sent += 1
+		check(sent == [1, 2, 3, 5, 8][level], "Limit the number of sources ordered in one decision")
+
+func _very_easy() -> void:
+	# A beginner uses only R every ten seconds and leaves upgrades on Manual.
+	for map_seed in [2004, 2011]:
+		var sim := Conquest.new(10, map_seed, false, Battle.Difficulty.VERY_EASY)
+		var map := sim.territories
+		var target := map.starts[0]
+		for i in 1200:
+			if i > 0 and i % 100 == 0:
+				if map.areas[target].owner == 0:
+					var from := map.areas[target].center
+					var nearest := INF
+					for a in map.areas:
+						if a.owner > 0 and from.distance_to(a.center) < nearest:
+							nearest = from.distance_to(a.center)
+							target = a.id
+				sim.send(target, true)
+			sim.tick()
+			if sim.ended:
+				break
+		check(sim.houses[0].land > 0, "Simple attacks survive the Very Easy opening on map %d" % map_seed)
 
 func _orders() -> void:
 	var sim := Conquest.new(2,83)

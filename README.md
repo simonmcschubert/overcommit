@@ -61,11 +61,23 @@ Set **Terrain** to **Low**, **Medium** or **High** before you begin a battle. Th
 
 ## Choose a difficulty
 
-Both modes start each army with five identical spirits. Before upgrades or expansion, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+Try **Very Easy** to learn the controls. Rivals wait at least 25 seconds before giving an order. For the first 90 seconds they only target adjacent empty neutral areas in Area Control or patrol gold rings in Classic. You can still meet in the same area or fight if you attack first.
+
+Both modes start each army with five identical spirits. You recruit 12 spirits per minute before upgrades or expansion. Normal is the default and the game remembers your choice.
+
+| Difficulty | Rival spirits/min at start | First decision | Time between decisions | Attacks allowed after | Area Control sources per decision |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Very Easy | 4 | 25–35s | 18–24s | 90s | 1 |
+| Easy | 7 | 12–18s | 12–16s | 60s | 2 |
+| Normal | 12 | 4–6s | 6–8s | 30s | 3 |
+| Hard | 15 | 1–3s | 3–5s | No delay | 5 |
+| Very Hard | 18 | 0–1s | 1.5–2.5s | No delay | 8 |
+
+On **Very Easy** and **Easy**, rivals pick a front at random in Area Control and raid the nearest sanctuary in Classic. They ignore enemy strength when choosing targets. From **Normal** up, they move their largest groups first in Area Control and weigh enemy defenses in both modes. **Hard** and **Very Hard** rivals also track rival territory and watch for competing raids.
 
 In Classic, every army spawns at full speed through **150 spirits**. Each additional spirit reduces spawn speed by two percentage points. At 175, the army spawns at half its upgraded rate. At **200 spirits**, spawning pauses until the army loses a spirit.
 
-Rivals draw a personality each match. **Aggressive** rivals attack early, **Defensive** rivals keep more spirits home, **Expansionists** send larger patrols to gold rings more often, and **Opportunists** look for exposed or damaged sanctuaries. Each favors a different mix of upgrades. Look below each rival sanctuary for its style.
+Rivals draw a personality each match. **Aggressive** rivals attack early, **Defensive** rivals keep more spirits home, **Expansionists** send larger patrols to gold rings more often, and **Opportunists** favor exposed or damaged sanctuaries on Normal and above. Each favors a different mix of upgrades. Look below each rival sanctuary for its style.
 
 ## Classic commands
 

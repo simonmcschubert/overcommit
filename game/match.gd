@@ -42,7 +42,11 @@ class Forces:
 		return []
 
 enum Difficulty { VERY_EASY, EASY, NORMAL, HARD, VERY_HARD }
-const BOT_SPIRITS_PER_MINUTE := [6, 9, House.SPIRITS_PER_MINUTE, 15, 18]
+# In difficulty order. Stagger decisions so the whole map doesn't move at once.
+const BOT_SPIRITS_PER_MINUTE := [4, 7, House.SPIRITS_PER_MINUTE, 15, 18]
+const FIRST_ORDER := [Vector2(25,35), Vector2(12,18), Vector2(4,6), Vector2(1,3), Vector2(0,1)]
+const ORDER_INTERVAL := [Vector2(18,24), Vector2(12,16), Vector2(6,8), Vector2(3,5), Vector2(1.5,2.5)]
+const ATTACK_AFTER := [90, 60, 30, 0, 0]
 
 const DT := 0.1
 # A defender spawning 3.4 from home can spot a siege 4.7 away on the far side.
@@ -88,6 +92,7 @@ var houses: Array[House] = []
 var elapsed := 0.0
 var remaining: int
 var autopilot: bool
+var bot_level: Difficulty
 var ended := false
 var serial := 0
 var bins: Dictionary[Vector2i, Bin] = {}
@@ -108,6 +113,8 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 	_build_index()
 	remaining = count
 	autopilot = demo
+	bot_level = difficulty
+	var opening: Vector2 = FIRST_ORDER[bot_level]
 	var styles := []
 	for i in count:
 		var house := House.new(i, field.homes[i])
@@ -122,7 +129,7 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 			var choices: Array = STYLE_BUILDS[house.style]
 			house.set_build(choices[rng.randi_range(0, choices.size() - 1)])
 		houses.append(house)
-		house.think = rng.randf_range(0.0, 1.0)
+		house.think = rng.randf_range(opening.x, opening.y)
 		for j in 5:
 			_spawn(house)
 
@@ -438,6 +445,16 @@ func _hit(u: Spirit, h: House, closest: Spirit, objective: House = null) -> void
 	else:
 		_siege(h, objective, damage * STONE_DAMAGE)
 
+func _ready_to_plan(h: House) -> bool:
+	if h.id == 0 and not autopilot:
+		return false
+	h.think -= DT
+	if h.think > 0:
+		return false
+	var delay: Vector2 = ORDER_INTERVAL[bot_level]
+	h.think = rng.randf_range(delay.x, delay.y)
+	return true
+
 func tick() -> void:
 	if ended:
 		return
@@ -453,11 +470,8 @@ func tick() -> void:
 			continue
 		_economy(h)
 		h.attackers = 0
-		if autopilot or h.id != 0:
-			h.think -= DT
-			if h.think <= 0:
-				h.think = 1.5
-				_bot(h)
+		if _ready_to_plan(h):
+			_bot(h)
 		var healing := h.bonus(Stat.REGEN) * DT
 		var max_hp := h.vitality()
 		for u in h.army:
@@ -480,10 +494,10 @@ func tick() -> void:
 	if not autopilot:
 		_update_incoming()
 
-func _patrol(h: House) -> void:
+func _patrol(h: House) -> bool:
 	var held := h.well_guards.size()
 	if elapsed < h.next_patrol or held >= House.WELL_LIMIT or h.army.size() < 5 + 4 * held:
-		return
+		return false
 	var target: Field.Well
 	for well in field.wells:
 		if well.owner == h.id:
@@ -491,7 +505,7 @@ func _patrol(h: House) -> void:
 		if not target or well.center.distance_squared_to(h.home) < target.center.distance_squared_to(h.home):
 			target = well
 	if not target:
-		return
+		return false
 	var group: Array[Spirit] = []
 	for u in h.army:
 		if u.waypoints.is_empty() and h.at_home(u.pos):
@@ -499,7 +513,8 @@ func _patrol(h: House) -> void:
 			if group.size() == (3 if h.style == Style.EXPANSIONIST else 2):
 				order(group, target.center, Order.ATTACK_MOVE)
 				h.next_patrol = elapsed + (28 if h.style == Style.EXPANSIONIST else 40)
-				return
+				return true
+	return false
 
 func _bot(h: House) -> void:
 	var style := h.style
@@ -523,7 +538,10 @@ func _bot(h: House) -> void:
 			h.defending = false
 		return
 
-	_patrol(h)
+	# Easier rivals spend their whole turn on a patrol or a raid.
+	var patrolled := _patrol(h)
+	if elapsed < ATTACK_AFTER[bot_level] or (bot_level <= Difficulty.EASY and patrolled):
+		return
 
 	if h.raid != -1 and houses[h.raid].hp <= 0:
 		h.raid = -1
@@ -558,15 +576,17 @@ func _raid_target(h: House) -> int:
 	for rival in houses:
 		if rival == h or rival.hp <= 0:
 			continue
-		var guards := 0
-		for u in rival.army:
-			if u.pos.distance_squared_to(rival.home) < 10 * 10:
-				guards += 1
-		var exposure := guards * 0.65 + rival.hp * 0.013 + rival.shield * 0.014
-		var score := h.home.distance_to(rival.home) + exposure * (3.0 if h.style == Style.OPPORTUNIST else 1.0)
+		var score := h.home.distance_to(rival.home)
+		if bot_level >= Difficulty.NORMAL:
+			var guards := 0
+			for u in rival.army:
+				if u.pos.distance_squared_to(rival.home) < 10 * 10:
+					guards += 1
+			var exposure := guards * 0.65 + rival.hp * 0.013 + rival.shield * 0.014
+			score += exposure * (3.0 if h.style == Style.OPPORTUNIST else 1.0)
 		# Notice competing raids on the open map rather than sending
 		# reinforcements into the same contested siege forever.
-		if elapsed > 180:
+		if bot_level >= Difficulty.HARD and elapsed > 180:
 			for crowd in houses:
 				if crowd != h and crowd != rival and crowd.hp > 0:
 					for spirit in crowd.army:
