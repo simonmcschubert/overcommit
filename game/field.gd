@@ -63,8 +63,20 @@ var graph := AStar2D.new()
 var phase: float
 var regions: Dictionary[Vector2i, Region] = {}
 
-func _init(count: int, rng: RandomNumberGenerator, density: int = Density.MEDIUM) -> void:
+func _init(count: int, rng: RandomNumberGenerator, density: int = Density.MEDIUM,
+		origins: Array[Vector2] = []) -> void:
 	phase = rng.randf_range(0, TAU)
+	if origins.is_empty():
+		_generate(count,rng,density)
+	else:
+		homes = origins
+	_index_regions()
+	for obstacle in barriers:
+		for i in SIDES:
+			# The chords between neighboring waypoints clear the ellipse.
+			_add_vertex(obstacle.center + Vector2.from_angle(TAU * i / SIDES) * obstacle.radii * 1.09)
+
+func _generate(count: int, rng: RandomNumberGenerator, density: int) -> void:
 	# Farthest-candidate sampling, then shuffle so the first seat has no advantage.
 	for i in count:
 		var best := -1.0
@@ -109,11 +121,6 @@ func _init(count: int, rng: RandomNumberGenerator, density: int = Density.MEDIUM
 				break
 		if i > 0:
 			_add_pass(rng)
-	_index_regions()
-	for obstacle in barriers:
-		for i in SIDES:
-			# The chords between neighboring waypoints clear the ellipse.
-			_add_vertex(obstacle.center + Vector2.from_angle(TAU * i / SIDES) * obstacle.radii * 1.09)
 
 func _index_regions() -> void:
 	# A short line of sight can reach at most one cell beyond its start.

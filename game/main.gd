@@ -17,7 +17,10 @@ func _ready() -> void:
 
 func start() -> void:
 	_clear()
-	game = Battle.new(ui.bots + 1, randi(), false, ui.difficulty, ui.terrain)
+	if ui.area_control:
+		game = Conquest.new(ui.bots + 1, randi(), false, ui.difficulty, ui.terrain)
+	else:
+		game = Battle.new(ui.bots + 1, randi(), false, ui.difficulty, ui.terrain)
 	board = Battlefield.new()
 	add_child(board)
 	move_child(board, 0)
@@ -38,7 +41,7 @@ func _warning() -> void:
 	sounds.play(147,-7)
 
 func _fallen(team: int) -> void:
-	ui.flash("Sanctuary %d has fallen" % (team + 1))
+	ui.flash(("Army %d eliminated" if game is Conquest else "Sanctuary %d has fallen") % (team + 1))
 	sounds.play(120 + 13 * team)
 
 func _sound_hit(at: Vector2, _to: Vector2, _team: int, critical: bool) -> void:
@@ -111,7 +114,14 @@ func _key(event: InputEventKey) -> void:
 			return
 		var id := OS.get_keycode_string(key)
 		if key == KEY_SPACE:
-			_action("home")
+			var p := get_local_mouse_position()
+			if game is Conquest and ui.minimap.has_point(p):
+				_focus(_map_point(p))
+			else:
+				_action("home")
+		elif game is Conquest:
+			if id in ["Q","E","R"]:
+				_command(get_local_mouse_position(),id)
 		elif key == KEY_X:
 			_action("X")
 		elif id in GameUI.COMMANDS:
@@ -151,6 +161,9 @@ func _action(id: String, shift := false) -> void:
 				ui.updater.start(ui.previous_mode == Mode.PAUSE)
 		"back":
 			ui.mode = ui.previous_mode
+		"classic", "areas":
+			ui.area_control = id == "areas"
+			ui.save()
 		"plus", "minus":
 			ui.bots += 1 if id == "plus" else -1
 			ui.save()
@@ -251,6 +264,10 @@ func _command(pixel: Vector2, id: String) -> void:
 	ui.pending = ""
 	var mini := ui.minimap.has_point(pixel)
 	var at := _map_point(pixel) if mini else board.ground.pick(pixel, size)
+	if game is Conquest:
+		if Rect2(Vector2.ZERO,Field.SIZE).has_point(at):
+			_area_command(game, game.territories.nearest(at), id)
+		return
 	if not mini:
 		for h in game.houses:
 			if h.hp > 0 and board.on_base(h, pixel):
@@ -270,6 +287,21 @@ func _command(pixel: Vector2, id: String) -> void:
 		ui.flash("%s   ·   %d sent" % [GameUI.COMMANDS[id][0], sent], 1.2)
 	board.order_at = at
 	board.order_time = game.elapsed
+	sounds.play(524,-20)
+
+func _area_command(sim: Conquest, target: int, id: String) -> void:
+	if id == "Q":
+		sim.toggle_source(target)
+		ui.expires = 0.0
+		sounds.play(440,-22)
+		return
+	var sent := sim.send(target, id == "R")
+	if not sent:
+		ui.flash("Select an area with stationed spirits using Q" if id == "E" else "No spirits available",1.3)
+		return
+	board.order_at = sim.territories.areas[target].center
+	board.order_time = sim.elapsed
+	ui.flash("%d spirits ordered to area %d" % [sent,target+1],1.3)
 	sounds.play(524,-20)
 
 func _notification(what: int) -> void:

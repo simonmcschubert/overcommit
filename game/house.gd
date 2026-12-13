@@ -41,6 +41,7 @@ var gold := 0.0
 var base_spawn_rate := SPIRITS_PER_MINUTE
 var well_guards: Dictionary[Field.Well, Spirit] = {}
 var spawn := 0.0
+var land := -1 # Classic uses a fixed limit. Zero means a landless army.
 var rally: Vector2
 var levels: Array[int] = [0, 0, 0, 0, 0, 0]
 var build := Build.MANUAL
@@ -75,14 +76,21 @@ func bonus(stat: int, extra := 0) -> float:
 func vitality() -> float:
 	return 60.0 * (1.0 + bonus(Stat.HEALTH))
 
+func army_limit() -> int:
+	return ARMY_LIMIT if land < 0 else roundi(100 * sqrt(land))
+
 func spawn_multiplier() -> float:
+	if land >= 0:
+		var limit := army_limit()
+		return clampf((limit - army.size()) / (limit * 0.25), 0.0, 1.0) if limit else 0.0
 	return clampf(float(ARMY_LIMIT - army.size()) / (ARMY_LIMIT - ARMY_SOFT_CAP), 0.0, 1.0)
 
 func interval() -> float:
 	var speed := spawn_multiplier()
 	if speed == 0.0:
 		return INF
-	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN)) / speed
+	var scale := sqrt(land) if land > 0 else 1.0
+	return 60.0 / base_spawn_rate / (1.0 + bonus(Stat.SPAWN)) / speed / scale
 
 func income() -> float:
 	var total := 1.0

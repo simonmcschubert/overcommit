@@ -67,6 +67,7 @@ class Threat:
 var incoming: Dictionary[int, Threat] = {}
 var rng := RandomNumberGenerator.new()
 var field: Field
+var territories: Territories
 var houses: Array[House] = []
 var elapsed := 0.0
 var remaining: int
@@ -80,15 +81,22 @@ var active_contacts: Array[Array] = []
 var occupied: Array[Vector2i] = []
 
 func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficulty.NORMAL,
-		terrain: int = Field.Density.MEDIUM) -> void:
+		terrain: int = Field.Density.MEDIUM, area_control := false) -> void:
 	rng.seed = map_seed
-	field = Field.new(count, rng, terrain)
+	var origins: Array[Vector2] = []
+	if area_control:
+		territories = Territories.new(count, rng, terrain)
+		for id in territories.starts:
+			origins.append(territories.areas[id].center)
+	field = Field.new(count, rng, terrain, origins)
 	_build_index()
 	remaining = count
 	autopilot = demo
 	var styles := []
 	for i in count:
 		var house := House.new(i, field.homes[i])
+		if territories:
+			house.land = 1
 		if i != 0:
 			house.base_spawn_rate = BOT_SPIRITS_PER_MINUTE[difficulty]
 		if i != 0 or autopilot:
@@ -102,15 +110,23 @@ func _init(count: int, map_seed: int, demo := false, difficulty: int = Difficult
 		for j in 5:
 			_spawn(house)
 
-func _spawn(h: House) -> void:
-	if h.army.size() >= House.ARMY_LIMIT:
+func _spawn(h: House, area := -1) -> void:
+	if h.army.size() >= h.army_limit():
 		return
 	serial += 1
 	var angle := serial * 2.39996
-	var at := h.home + Vector2.from_angle(angle) * 3.4
+	var center := h.home
+	if territories:
+		if area < 0:
+			area = territories.starts[h.id]
+		center = territories.areas[area].center
+	var at := center + Vector2.from_angle(angle) * 3.4
 	var unit := Spirit.new(serial, h.id, at, h.vitality())
 	unit.face = 1.0 if at.x < Field.SIZE.x / 2 else -1.0
 	h.army.append(unit)
+	if territories:
+		territories.areas[area].enter(unit)
+		unit.goal = area
 	if h.rally != h.home:
 		_order(unit, h.rally + Vector2.from_angle(angle) * 1.3, Order.ATTACK_MOVE)
 
@@ -363,22 +379,7 @@ func _act(u: Spirit, h: House) -> void:
 			objective.attackers += 1
 			can_hit = objective.attackers <= MAX_SIEGE
 		if u.cooldown <= 0.00001 and can_hit:
-			var critical := rng.randf() < h.bonus(Stat.CRIT)
-			var damage := 10.0 * (1.0 + h.bonus(Stat.DAMAGE)) * (2 if critical else 1)
-			u.cooldown += 1.0 / (1.0 + h.bonus(Stat.ATTACK))
-			u.cooldown = maxf(u.cooldown, 0.1)
-			struck.emit(u.pos, to, h.id, critical)
-			if closest:
-				# A successful chase shouldn't make us back away from the next enemy.
-				u.pursuit_origin = u.pos
-				closest.hp -= damage
-				# Fractional damage can leave rounding dust on a lethal hit.
-				if closest.hp <= 0.000001:
-					closest.hp = 0.0
-					h.kills += 1
-				damaged.emit(closest)
-			else:
-				_siege(h, objective, damage * STONE_DAMAGE)
+			_hit(u, h, closest, objective)
 	else:
 		_advance(u, step)
 
@@ -387,6 +388,25 @@ func _act(u: Spirit, h: House) -> void:
 		if proposed == field.open_point(proposed) and field.clear(u.pos, proposed):
 			if u.waypoints.is_empty() or u.rejoin or field.clear(proposed, u.waypoints[0]):
 				u.pos = proposed
+
+func _hit(u: Spirit, h: House, closest: Spirit, objective: House = null) -> void:
+	var to := closest.pos if closest else objective.home
+	var critical := rng.randf() < h.bonus(Stat.CRIT)
+	var damage := 10.0 * (1.0 + h.bonus(Stat.DAMAGE)) * (2 if critical else 1)
+	u.cooldown += 1.0 / (1.0 + h.bonus(Stat.ATTACK))
+	u.cooldown = maxf(u.cooldown, 0.1)
+	struck.emit(u.pos, to, h.id, critical)
+	if closest:
+		# A successful chase shouldn't make us back away from the next enemy.
+		u.pursuit_origin = u.pos
+		closest.hp -= damage
+		# Fractional damage can leave rounding dust on a lethal hit.
+		if closest.hp <= 0.000001:
+			closest.hp = 0.0
+			h.kills += 1
+		damaged.emit(closest)
+	else:
+		_siege(h, objective, damage * STONE_DAMAGE)
 
 func tick() -> void:
 	if ended:

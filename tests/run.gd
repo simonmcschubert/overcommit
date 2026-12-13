@@ -48,6 +48,7 @@ func _run() -> void:
 	_auto_attack()
 	_fight()
 	_endings()
+	failures += await preload("res://tests/areas.gd").new().run(root)
 	print("Overcommit tests: %d failures" % failures)
 	quit(1 if failures else 0)
 
@@ -752,6 +753,7 @@ func _commands() -> void:
 func _dispatch_keys() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
+	main.ui.area_control = false
 	main.sounds.enabled = false
 	main.ui.bots = 1
 	main.size = Vector2(1440, 960)
@@ -805,6 +807,7 @@ func _dispatch_keys() -> void:
 func _command_buttons() -> void:
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
+	main.ui.area_control = false
 	main.sounds.enabled = false
 	main.ui.bots = 1
 	main.size = Vector2(1440, 960)
@@ -873,6 +876,7 @@ func _battle_layout() -> void:
 	terrain.free()
 	var main := preload("res://game/main.gd").new()
 	root.add_child(main)
+	main.ui.area_control = false
 	main.set_process(false)
 	main.sounds.enabled = false
 	main.ui.bots = 11

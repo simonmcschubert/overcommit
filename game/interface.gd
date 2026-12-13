@@ -28,6 +28,7 @@ var terrain: int = Field.Density.MEDIUM:
 	set(value):
 		terrain = clampi(value, Field.Density.LOW, Field.Density.HIGH)
 var sound := true
+var area_control := false
 var picks: Array[int] = []
 var result := ""
 var updater := GameUpdater.new()
@@ -47,6 +48,7 @@ func _ready() -> void:
 	difficulty = profile.get_value("settings", "difficulty", difficulty)
 	terrain = profile.get_value("settings", "terrain", terrain)
 	sound = profile.get_value("settings", "sound", true)
+	area_control = profile.get_value("settings","area_control",false)
 
 func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)
@@ -57,6 +59,7 @@ func save() -> void:
 	profile.set_value("settings", "difficulty", difficulty)
 	profile.set_value("settings", "terrain", terrain)
 	profile.set_value("settings", "sound", sound)
+	profile.set_value("settings","area_control",area_control)
 	profile.set_value("settings", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	profile.save(settings_path)
 
@@ -125,11 +128,22 @@ func _title() -> void:
 	draw_texture_rect(WORDMARK,shade,false,Color("14142bd4"))
 	draw_texture_rect(WORDMARK,mark,false)
 	var slogan := Vector2(x,mark.end.y+26)
+	var goal := "Conquer the salt flats, area by area" if area_control else "Be the last sanctuary standing"
 	draw_string_outline(ThemeDB.fallback_font, slogan+Vector2(-320,7),
-		"Be the last sanctuary standing",HORIZONTAL_ALIGNMENT_CENTER,640,23,5,Color("13203794"))
-	_text("Be the last sanctuary standing",slogan,23,IVORY,bold)
+		goal,HORIZONTAL_ALIGNMENT_CENTER,640,23,5,Color("13203794"))
+	_text(goal,slogan,23,IVORY,bold)
 
 	var row := Vector2(x-432,size.y-334)
+	for i in 2:
+		var id := "areas" if i else "classic"
+		var active := area_control == bool(i)
+		var box := Rect2(row+Vector2(158+276*i,-68),Vector2(272,54))
+		buttons[id] = box
+		_plate(box,GOLD if active else TILE,Color("d9a25d") if active else INK,
+			IVORY if active or hovered==id else BRASS)
+		var color := INK if active else IVORY
+		_icon(Icon.FLAG if i else Icon.SHRINE,box.get_center()+Vector2(-87,0),25,color)
+		_text("Area Control" if i else "Classic",box.get_center()+Vector2(12,0),22,color,bold)
 	_panel(Rect2(row,Vector2(864,104)))
 	_stepper(row,"Rivals",str(bots),"minus","plus",Icon.ARMY,bots>1,bots<11)
 	_stepper(row+Vector2(288,0),"Terrain",Field.Density.keys()[terrain].capitalize(),
@@ -139,8 +153,10 @@ func _title() -> void:
 	for offset in [288,576]:
 		draw_line(row+Vector2(offset,18),row+Vector2(offset,86),LINE)
 	var hint := "You spawn %d spirits/min   ·   Each rival spawns %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
+	if area_control:
+		hint = "%d areas   ·   One starting area each   ·   Capture land to recruit faster" % maxi(12,4*(bots+1))
 	if hovered in ["less_terrain","more_terrain"]:
-		hint = "Higher terrain adds more lakes and mountain passes."
+		hint = "Higher terrain closes more borders with lakes and ridges." if area_control else "Higher terrain adds more lakes and mountain passes."
 	_text(hint,Vector2(x,row.y+130),17,LIGHT)
 	_button("primary","Begin battle",Rect2(x-205,size.y-174,410,70),true,-1,26)
 	var links := ["help","settings","quit"]
@@ -185,7 +201,8 @@ func _match_menu() -> void:
 	else:
 		_icon(Icon.CUP if result=="Victory" else Icon.SHIELD,at+Vector2(292,46),40)
 	_text(title,at+Vector2(292,103),52,IVORY,SERIF)
-	_text(Battle.Difficulty.keys()[difficulty].capitalize()+" difficulty",at+Vector2(292,154),18,MUTED)
+	var mode_label := "Area Control   ·   " if area_control else ""
+	_text(mode_label+Battle.Difficulty.keys()[difficulty].capitalize()+" difficulty",at+Vector2(292,154),18,MUTED)
 	var h := game.houses[0]
 	var rank := 1 if result=="Victory" else game.remaining+1
 	var labels := ["Time","Standing" if paused else "Rank","Kills"]
@@ -343,6 +360,10 @@ func _help() -> void:
 	_tabs(at+Vector2(99,112))
 	var left := at+Vector2(52,220)
 	var right := at+Vector2(580,220)
+	if area_control:
+		_area_help(left,right)
+		_button("back","Back",Rect2(at+Vector2(407,668),Vector2(300,58)),true)
+		return
 	match guide:
 		0:
 			for i in 3:
@@ -386,6 +407,64 @@ func _help() -> void:
 				["Rival diamonds","Dots show 1–8, 9–16 or 17+ guards"],
 				["Ring markers","A check is yours. Swords mean a fight."]])
 	_button("back","Back",Rect2(at+Vector2(407,668),Vector2(300,58)),true)
+
+func _area_help(left: Vector2, right: Vector2) -> void:
+	match guide:
+		0:
+			_reference(left,"Take the map",[
+				["Start","Your five spirits guard one red area."],
+				["Choose","Point at your area and press Q."],
+				["Expand","Point at neutral land and press E."],
+				["Capture","Hold it alone for three seconds."],
+				["Recruit","Owned areas spawn even when empty."],
+				["Borders","Cross at the marked passages."],
+				["Terrain","Lakes and ridges close a border."],
+				["Win","Eliminate every rival army."]])
+			_reference(right,"Time your attack",[
+				["Contact","Enemies in one area always fight."],
+				["Reinforce","No one leaves until the fight ends."],
+				["Contested","Combat pauses capture progress."],
+				["Watch out","Defenders spawn until you take over."],
+				["Wipeout","Lose all attackers and progress resets."],
+				["Survival","Lose all land and you can still fight."],
+				["Elimination","Lose both land and your last spirit."],
+				["Victory","The last army claims the whole map."]])
+		1:
+			_reference(left,"Point and press",[
+				["Q   Select","Toggle one or more source areas."],
+				["E   Send","Send stationed spirits to the pointer."],
+				["R   All in","Redirect your entire army."],
+				["Selection","Sending clears your selection."],
+				["WASD","Pan the camera."],
+				["Space","Jump to the pointer on the minimap."],
+				["Off minimap","Space returns to your start."],
+				["Esc / F11","Pause or resume / toggle fullscreen"]])
+			_reference(right,"On the march",[
+				["Both maps","Hover and press a key. No clicks."],
+				["Passing troops","Keep marching unless you press R."],
+				["New recruits","Stay behind until ordered."],
+				["Routes","Cross as few borders as possible."],
+				["Ties","Prefer friendly land, then distance."],
+				["Fighters","Finish combat and capture first."],
+				["En route","Capture each area and continue."],
+				["Arrows","Show the next border crossing."]])
+		2:
+			_reference(left,"Army upgrades",[
+				["Income","1 gold per second at any size"],
+				["Upgrades","Apply to every area and spirit."],
+				["Price","6 gold, then +1 every five levels"],
+				["Click / Alt + 1–6","Buy a level or override auto-buy"],
+				["Shift + click","Buy up to five levels in Manual"],
+				["Auto-buy","Choose a cycle or create a custom one"]])
+			_reference(right,"Local recruitment",[
+				["1 area","12 spirits/min, army limit 100"],
+				["4 areas","24 spirits/min, army limit 200"],
+				["16 areas","48 spirits/min, army limit 400"],
+				["Production","Shared equally across your areas."],
+				["Slowdown","Begins at 75% of your army limit."],
+				["Over the limit","Keep survivors. Recruitment pauses."],
+				["Capture","The new owner starts a fresh timer."],
+				["Timers","Only your own timers are visible."]])
 
 func _custom_build() -> void:
 	var at := size/2-Vector2(416,304)

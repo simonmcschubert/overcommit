@@ -1,6 +1,6 @@
 # Overcommit
 
-An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. The last sanctuary standing wins.
+An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. Choose **Classic** to destroy rival sanctuaries or **Area Control** to conquer the map. The game remembers your choice and starts on Classic for new players.
 
 ![Red spirits contest a gold ring while a second group takes the short route to a rival sanctuary](docs/battle.png)
 
@@ -19,6 +19,27 @@ Choose **Settings → Update and restart** to get a newer build in one click. Th
 
 Open **How to play** for a short illustrated guide. During a battle, **Controls** pauses the game and opens the command reference. Use the arrow keys or Tab to switch pages.
 
+## Area Control
+
+![Four armies fighting in a neutral area, with the next crossings and troop counts visible on the minimap](docs/area-control.png)
+
+Each army starts with five spirits and one area. The rest of the map is neutral. There are four areas per player, with a minimum of twelve. Higher **Terrain** settings close more borders with lakes and ridges. Paired chevrons mark open crossings.
+
+Point at the battlefield or minimap and press a key. No clicking or dragging is needed.
+
+- **Q** adds or removes a source area. Select several to attack together.
+- **E** sends all spirits stationed in the selected areas to the pointer. Troops passing through keep their orders.
+- **R** sends your whole army, including those on the march. Sending clears the selection. Later recruits stay where they spawn.
+- **WASD** pans. **Space** over the minimap jumps to that spot. Elsewhere it returns to your starting area.
+
+Spirits take the fewest crossings, preferring friendly areas and then shorter walks when routes tie. Arrows show the next crossing. Spirits cross individually, so a counterattack can split a column. Enemies in the same area always close in and fight. You can reinforce a fight, but the survivors must finish fighting and capturing before following new orders.
+
+**Capture takes three seconds** alone in an area. Combat pauses the clock. Losing all your attackers resets it. Until capture finishes, the old owner can still spawn defenders. After capture, your local timer starts fresh and troops heading farther away continue marching. Empty areas stay yours and keep recruiting.
+
+Hover to see your recruitment timer. Rival timers and final destinations are hidden. Everyone earns **1 gold per second**. All six upgrades and auto-buy still work. Your total recruitment rate and army limit both scale with the square root of your area count. Before upgrades, one area gives you 12 spirits per minute and room for 100. Four give you 24 per minute and room for 200. Production is shared evenly, and local timers keep their progress when rates change.
+
+Recruitment slows over the last quarter of the limit. If you lose land and exceed your limit, you keep every spirit and recruitment pauses. You can retake land with a surviving army. Lose both your last area and your last spirit and you’re out. The last surviving army claims the whole map.
+
 ## Choose your army
 
 Open **Settings → Unit type** from the main menu or during a pause. **Sun Gate** is the default. Changing the type switches your spirits and sanctuary together, including those already on the field. The game remembers your choice. All five types have the same abilities and stats.
@@ -31,7 +52,7 @@ Open **Settings → Unit type** from the main menu or during a pause. **Sun Gate
 
 ![Army and base previews in Settings](docs/armies.png)
 
-## Choose terrain
+## Classic terrain
 
 Set **Terrain** to **Low**, **Medium** or **High** before you begin a battle. The game starts on Medium and remembers your choice. Higher settings add more lakes and mountain passes where there’s room.
 
@@ -40,13 +61,13 @@ Set **Terrain** to **Low**, **Medium** or **High** before you begin a battle. Th
 
 ## Choose a difficulty
 
-Every army starts with five identical spirits. Before upgrades, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
+Both modes start each army with five identical spirits. Before upgrades or expansion, you gain 12 spirits per minute. Each rival gains 6 on **Very Easy**, 9 on **Easy**, 12 on **Normal**, 15 on **Hard** or 18 on **Very Hard**. The main menu defaults to Normal and remembers your choice.
 
-Every army spawns at full speed through **150 spirits**. Each additional spirit reduces spawn speed by two percentage points. At 175, the army spawns at half its upgraded rate. At **200 spirits**, spawning pauses until the army loses a spirit.
+In Classic, every army spawns at full speed through **150 spirits**. Each additional spirit reduces spawn speed by two percentage points. At 175, the army spawns at half its upgraded rate. At **200 spirits**, spawning pauses until the army loses a spirit.
 
 Rivals draw a personality each match. **Aggressive** rivals attack early, **Defensive** rivals keep more spirits home, **Expansionists** send larger patrols to gold rings more often, and **Opportunists** look for exposed or damaged sanctuaries. Each favors a different mix of upgrades. Look below each rival sanctuary for its style.
 
-## Command the spirits
+## Classic commands
 
 Point at the battlefield or minimap and press a key. You can also click a command, then left-click a destination. The buttons show how many spirits will go. Spirits fight nearby enemies along the way and continue toward the destination.
 
@@ -76,7 +97,7 @@ Spirits engage rivals before attacking a sanctuary. Up to eight can damage one s
 
 ## Upgrades
 
-Each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to hold it. Your first four rings add **0.5, 0.4, 0.3 and 0.2 gold per second**, bringing your total to **2.4 gold per second**. A contested ring pays nobody. The colored strip shows each army’s share of the spirits inside. When two armies contest a ring, the numbers show their counts. If you lose a ring, the others move up in capture order. Look for rings on the minimap and check your income next to your gold balance.
+In Classic, each sanctuary earns **1 gold per second**. Leave a spirit inside a gold ring to hold it. Your first four rings add **0.5, 0.4, 0.3 and 0.2 gold per second**, bringing your total to **2.4 gold per second**. A contested ring pays nobody. The colored strip shows each army’s share of the spirits inside. When two armies contest a ring, the numbers show their counts. If you lose a ring, the others move up in capture order. Look for rings on the minimap and check your income next to your gold balance.
 
 Kills count toward your stats but give no gold. Damaging enemy stone earns a proportional share of **30 gold per sanctuary**.
 
@@ -113,6 +134,7 @@ Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with
 godot --headless --import
 godot --headless --script tests/run.gd
 godot --headless --script tests/balance.gd -- 5
+godot --headless --script tests/balance.gd -- 5 areas
 godot
 ```
 
@@ -120,4 +142,4 @@ The balance run plays five sets of seeded 8, 10 and 12 player bot matches, repor
 
 On each push to `main`, GitHub Actions stamps the workflow run number into the game, builds the archive and runs the tests. Successful builds refresh the [main-build prerelease](https://github.com/simonmcschubert/overcommit/releases/tag/main-build) with the same build number in the asset label. The Linux updater checks the archive against GitHub’s size and SHA-256 digest, extracts just the executable with `tar` and replaces it in place. The game folder must be writable and support hard links. The previous executable is restored if the new build fails to start.
 
-Gameplay rules and bots live in `game/match.gd`. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, `game/battle_hud.gd` draws the battle controls, and `game/interface.gd` owns menus and settings. Both use the drawing helpers in `game/game_canvas.gd`. The terrain mesh renders to a texture sized for the window. Panning only changes the visible region.
+Classic rules and shared combat live in `game/match.gd`. Area Control uses `game/conquest.gd` for orders, capture and bots, `game/territories.gd` for map generation and routes, and `game/area_view.gd` for borders and crossings. Rendering and orders use the same battlefield from `game/field.gd`. The open terrain uses a visibility graph around obstacles. `game/main.gd` handles input, `game/battlefield.gd` draws the armies, `game/field_atlas.gd` draws the minimap, `game/battle_hud.gd` draws the battle controls, and `game/interface.gd` owns menus and settings. Both use the drawing helpers in `game/game_canvas.gd`. The terrain mesh renders to a texture sized for the window. Panning only changes the visible region.
