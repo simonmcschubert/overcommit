@@ -10,6 +10,7 @@ const GUIDE_TABS := ["First battle","Commands","Economy"]
 var mode := Mode.TITLE:
 	set(value):
 		mode = value
+		source = Vector2.INF
 		buttons.clear()
 		hovered = ""
 		guide = 0
@@ -370,19 +371,19 @@ func _help() -> void:
 				_lesson(i,Rect2(at+Vector2(52+342*i,195),Vector2(326,440)))
 		1:
 			_reference(left,"Point and send",[
-				["1   Send one","Send one spirit from home"],
+				["1   Send one","One spirit from home or a flag"],
 				["2   Send half","Half the ready spirits, rounded up"],
-				["3   Send all","Everyone ready at home"],
+				["3   Send all","Everyone ready at home or a flag"],
 				["4   All in","Everyone, including ring guards"],
 				["R   Regroup","Leave one guard per occupied ring"],
 				["C   Rally","New spirits go here. Aim home to reset."],
 				["X   Retreat","Return now and reset rally"],
 				["Split forces","Press 2, then 3 at a second target"]])
-			_reference(right,"On the map",[
-				["Keyboard","Point and press a command key."],
-				["Targets","Use the field or the minimap."],
-				["Mouse","Click a command, then a destination."],
-				["Combat","Fight on the way unless retreating."],
+			_reference(right,"Command flags",[
+				["F   Pick flag","Point at a flag on the field or minimap"],
+				["Tab   Cycle","Keep aiming and switch groups"],
+				["1–3   Send","Aim to send from the gold flag"],
+				["After sending","Use home again. Rings keep a guard."],
 				["WASD / Space","Pan / return to your sanctuary"],
 				["Minimap","Drag to pan. Hover for details."],
 				["Esc","Cancel a command or pause / resume"],

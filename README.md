@@ -2,7 +2,7 @@
 
 An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. Choose **Classic** to destroy rival sanctuaries or **Area Control** to conquer the map. The game remembers your choice and starts on Classic for new players.
 
-![Red spirits contest a gold ring while a second group takes the short route to a rival sanctuary](docs/battle.png)
+![The selected gold flag has four spirits ready and one guard, while a second group attacks a rival sanctuary](docs/battle.png)
 
 ## Play
 
@@ -69,7 +69,7 @@ Rivals draw a personality each match. **Aggressive** rivals attack early, **Defe
 
 ## Classic commands
 
-Point at the battlefield or minimap and press a key. You can also click a command, then left-click a destination. The buttons show how many spirits will go. Spirits fight nearby enemies along the way and continue toward the destination.
+Point on the battlefield or minimap and press a key. Every troop command works without clicking, dragging or holding a key. You can also click a command, then left-click a destination. The buttons show how many spirits will go. Spirits fight nearby enemies along the way and continue toward the destination.
 
 - **1 Send one** sends one spirit from home. Try it on an empty gold ring.
 - **2 Send half** sends half the spirits ready at home, rounded up.
@@ -81,11 +81,21 @@ Point at the battlefield or minimap and press a key. You can also click a comman
 
 To split your army, press **2** at one destination and **3** at another. Spirits already leaving home keep their orders.
 
+### Redirect a group
+
+Each destination gets a turquoise command flag. Its count includes spirits still on the way. Reinforcements sent to the same flag join the group. The red rally flag marks where new spirits will go.
+
+- Point at a flag or its destination and press **F**. Then point elsewhere and press **1**, **2** or **3** to send one, half or all of its ready spirits.
+- To keep the pointer on your destination, press **Tab** to cycle through groups with spirits to spare. The chosen flag turns gold on the battlefield and minimap. Press **1**, **2** or **3** to send.
+- After one order, **1–3** send from home again. **Esc** cancels the choice. **4**, **R**, **C** and **X** keep their usual effects.
+
+An occupied ring keeps one guard, even during a fight. With seven spirits at a ring, **2** sends three and **3** sends six.
+
 Use **WASD** or click and drag the minimap to pan. **Space** centers the view on home. All teams can see the whole battlefield. **Esc** cancels a pending command, otherwise it pauses or resumes. **F11** toggles fullscreen.
 
 ### Read the minimap
 
-The red bell marks home, the flag marks your rally point and the white corners show your view. Rival sanctuaries are diamonds. One dot below a diamond means 1–8 defenders, two mean 9–16 and three mean 17 or more. Hover for the exact count above the minimap.
+The red bell marks home, the red flag marks your rally point and the white corners show your view. Rival sanctuaries are diamonds. One dot below a diamond means 1–8 defenders, two mean 9–16 and three mean 17 or more. Hover for the exact count above the minimap.
 
 Gold rings are free to claim. A colored ring belongs to that army, a check marks yours and crossed swords mean the ring is contested. Hover over a ring to see its income.
 

@@ -34,6 +34,7 @@ func _run() -> void:
 	_personalities()
 	_dispatch()
 	_dispatch_keys()
+	await _command_flags()
 	_auto_upgrades()
 	_danger()
 	_field_atlas()
@@ -779,6 +780,7 @@ func _dispatch_keys() -> void:
 	for code in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_R]:
 		for spirit in h.army:
 			spirit.destination = spirit.pos
+			spirit.flag = Vector2.INF
 			spirit.waypoints.clear()
 		key.keycode = code
 		main._input(key)
@@ -802,6 +804,111 @@ func _dispatch_keys() -> void:
 	check(h.rally == h.home, "X resets rally")
 	for spirit in h.army:
 		check(spirit.retreating and spirit.destination.distance_to(h.home) < 5, "X recalls everyone")
+	main.free()
+
+func _command_flags() -> void:
+	var main := preload("res://game/main.gd").new()
+	root.add_child(main)
+	main.ui.area_control = false
+	main.set_process(false)
+	main.sounds.enabled = false
+	main.ui.bots = 9
+	main.size = Vector2(1440,960)
+	seed(414)
+	main.start()
+	await process_frame
+	var ui := main.ui
+	var sim := main.game
+	var h := sim.houses[0]
+	var ring := sim.field.wells[0].center
+	var rival := sim.houses[1].home
+	for i in 4:
+		sim._spawn(h)
+	var map := ui.minimap
+	var point := func(at: Vector2):
+		ui.minimap.position = main.get_local_mouse_position() - at / Field.SIZE * map.size
+	var press := func(code: Key):
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = code
+		main._input(key)
+
+	point.call(ring + Vector2.RIGHT * 2)
+	press.call(KEY_2)
+	point.call(rival)
+	press.call(KEY_1)
+	var forces := sim.forces()
+	check(forces.flags.size()==2 and forces.flags[ring].count()==5 and forces.home.size()==3,
+		"Each destination has a flag as soon as the spirits leave")
+	point.call(ring + Vector2.DOWN * 5)
+	press.call(KEY_F)
+	check(ui.source==ring and sim.forces().home.size()==3, "F picks a nearby flag without sending")
+	point.call(rival + Vector2.RIGHT)
+	press.call(KEY_2)
+	forces = sim.forces()
+	check(forces.flags[ring].count()==2 and forces.flags[rival].count()==4 and forces.home.size()==3,
+		"Half redirects three of five in flight and merges with the other flag")
+	check(ui.source==Vector2.INF, "A flag is used for one order")
+	press.call(KEY_1)
+	check(sim.forces().home.size()==2, "The next order comes from home")
+
+	for u in forces.flags[ring].ready:
+		u.pos = ring
+		u.waypoints.clear()
+	sim.houses[1].army[0].pos = ring
+	sim._update_wells()
+	ui.minimap = map
+	main._focus(ring)
+	await process_frame
+	forces = sim.forces()
+	check(ui.flag_boxes.has(ring) and ui.flag_at(ui.flag_boxes[ring].get_center(),forces)==ring,
+		"The whole battlefield flag is a target")
+	check(ui.flag_at(main.board.pos(ring),forces)==ring, "F can also target the flag pole")
+	var pennant := ui.atlas.flag_boxes[ring]
+	check(map.encloses(pennant) and ui.flag_at(pennant.get_center(),forces)==ring,
+		"The minimap pennant itself selects the flag")
+	check(ui.flag_at(ui.deck.get_center(),forces)==Vector2.INF, "F cannot select through controls")
+	point.call(ring)
+	press.call(KEY_F)
+	point.call(rival)
+	press.call(KEY_3)
+	forces = sim.forces()
+	check(forces.flags[ring].guarded and forces.flags[ring].ready.is_empty() and forces.flags[rival].count()==6,
+		"Send all from a contested ring leaves one guard")
+	var focus := main.board.ground.focus
+	press.call(KEY_TAB)
+	check(ui.source==rival and main.board.ground.focus==focus, "Tab skips guards and keeps the camera still")
+	press.call(KEY_ESCAPE)
+	check(ui.source==Vector2.INF and ui.mode==GameUI.Mode.PLAY, "Escape cancels the flag without pausing")
+	var flank := h.home + Vector2(4,4)
+	point.call(flank)
+	press.call(KEY_TAB)
+	press.call(KEY_1)
+	forces = sim.forces()
+	check(forces.flags.size()==3 and forces.flags[rival].count()==5 and forces.home.size()==2,
+		"Tab then 1 splits a group at a nearby defensive position without a click")
+	ui.minimap = map
+	await process_frame
+	h.rally = rival
+	main._command(map.position + h.home / Field.SIZE * map.size,"C")
+	check(h.rally==h.home, "A nearby flag cannot intercept a rally reset on the minimap home marker")
+	point.call(flank)
+	press.call(KEY_TAB)
+	var first := ui.source
+	press.call(KEY_TAB)
+	check(first!=ui.source and ui.source!=ring, "Tab cycles between ready groups")
+	for u in forces.flags[ui.source].ready:
+		u.hp = 0
+	press.call(KEY_3)
+	check(sim.forces().home.size()==2 and ui.notice.contains("No spirits ready"),
+		"A lost flag never falls back to sending the home defenders")
+	point.call(ring)
+	press.call(KEY_C)
+	sim._spawn(h)
+	check(sim.forces().flags[ring].count()==2, "Reinforcements join their rally flag")
+	press.call(KEY_F)
+	press.call(KEY_X)
+	check(ui.source==Vector2.INF and sim.forces().flags.is_empty(), "Retreat clears all command flags")
 	main.free()
 
 func _command_buttons() -> void:
