@@ -153,9 +153,7 @@ func _title() -> void:
 		"easier","harder",Icon.BATTLE,difficulty>0,difficulty<4)
 	for offset in [288,576]:
 		draw_line(row+Vector2(offset,18),row+Vector2(offset,86),LINE)
-	var hint := "You spawn %d spirits/min   ·   Each rival spawns %d/min" % [House.SPIRITS_PER_MINUTE, Battle.BOT_SPIRITS_PER_MINUTE[difficulty]]
-	if area_control:
-		hint = "%d areas   ·   One starting area each   ·   Capture land to recruit faster" % maxi(12,4*(bots+1))
+	var hint := _difficulty_hint()
 	if hovered in ["less_terrain","more_terrain"]:
 		hint = "Higher terrain closes more borders with lakes and ridges." if area_control else "Higher terrain adds more lakes and mountain passes."
 	_text(hint,Vector2(x,row.y+130),17,LIGHT)
@@ -171,6 +169,16 @@ func _title() -> void:
 		_text(label,at+Vector2(18,0),20,GOLD if hovered==id else LIGHT)
 		if i<2:
 			_diamond(at+Vector2(102,0),3,BRASS)
+
+func _difficulty_hint() -> String:
+	var hint := "%d areas" % maxi(12,4*(bots+1)) if area_control else "You recruit %d/min" % House.SPIRITS_PER_MINUTE
+	var pace: Vector2 = Battle.ORDER_INTERVAL[difficulty]
+	hint += "   ·   Rivals start at %d spirits/min and plan every %s–%ss" % [
+		Battle.BOT_SPIRITS_PER_MINUTE[difficulty], str(pace.x).trim_suffix(".0"), str(pace.y).trim_suffix(".0")]
+	var opening: int = Battle.ATTACK_AFTER[difficulty]
+	if opening > 0:
+		hint += ("   ·   Neutral targets for %ds" if area_control else "   ·   No raids for %ds") % opening
+	return hint
 
 func _stepper(at: Vector2, label: String, value: String, less: String, more: String,
 		icon: int, can_less: bool, can_more: bool) -> void:

@@ -76,12 +76,34 @@ func _difficulty() -> void:
 		for h in main.game.houses:
 			h.set_build(Build.MANUAL)
 			check(h.army.size() == 5 and h.army[0].hp == 60, "Equal starting spirits")
-			var rate: int = 12 if h.id == 0 else [6, 9, 12, 15, 18][level]
+			var rate: int = 12 if h.id == 0 else [4, 7, 12, 15, 18][level]
 			for i in 600:
 				main.game._economy(h)
 			check(h.army.size() == 5 + rate, "Base spirits per minute at difficulty %d" % level)
 			check(h.buy(Stat.SPAWN) and is_equal_approx(h.interval(), 60.0 / (rate * 1.009)), "Spawn bonus scales the chosen base rate")
 	main.free()
+
+	var last_start := INF
+	var last_interval := INF
+	for level in Battle.Difficulty.values():
+		var sim := Battle.new(3, 53, false, level)
+		var rival := sim.houses[1]
+		var start := rival.think
+		for i in ceili(start / Battle.DT):
+			sim.tick()
+		check(start < last_start and rival.think < last_interval, "Stronger rivals act sooner and more often")
+		check(rival.army[0].waypoints.size() > 0, "The first Classic order sends a patrol")
+		last_start = start
+		last_interval = rival.think
+
+		# The nearest sanctuary is intact. The farther one is almost destroyed.
+		rival.style = House.Style.OPPORTUNIST
+		sim.houses[0].home = rival.home + Vector2(30, 0)
+		sim.houses[2].home = rival.home + Vector2(40, 0)
+		sim.houses[2].shield = 0
+		sim.houses[2].hp = 1
+		check(sim._raid_target(rival) == (0 if level <= Battle.Difficulty.EASY else 2),
+			"Only Normal and above compare defenses before raiding")
 
 func _terrain() -> void:
 	var main := preload("res://game/main.gd").new()
