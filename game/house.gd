@@ -125,14 +125,21 @@ func set_build(choice: Build, picks: Array[int] = []) -> void:
 func next_stat() -> int:
 	if priorities.is_empty():
 		return -1
-	return one_off if one_off >= 0 else priorities[0]
+	if one_off >= 0:
+		return one_off
+	if build == Build.CUSTOM:
+		return priorities[0]
+	var lowest := priorities[0]
+	for stat in priorities:
+		if levels[stat] < levels[lowest]:
+			lowest = stat
+	return lowest
 
 func auto_buy() -> void:
-	# Wait for the next stat's price, even when a later one is cheaper.
 	while not priorities.is_empty() and buy(next_stat()):
 		if one_off >= 0:
 			one_off = -1
-		else:
+		elif build == Build.CUSTOM:
 			priorities.append(priorities.pop_front())
 
 func total_levels() -> int:

@@ -405,7 +405,7 @@ func _help() -> void:
 				["Price","6 gold, then +1 every five levels"],
 				["Click / Alt + 1–6","Buy a level or override auto-buy"],
 				["Shift + click","Buy up to five levels in Manual"],
-				["Auto-buy","Choose a cycle or create a custom one"]])
+				["Auto-buy","Pick a build or set a custom order"]])
 			_reference(right,"On the battlefield",[
 				["Shields","Candles recharge after 15s of peace"],
 				["Stone","Lost health never recovers"],
@@ -464,7 +464,7 @@ func _area_help(left: Vector2, right: Vector2) -> void:
 				["Price","6 gold, then +1 every five levels"],
 				["Click / Alt + 1–6","Buy a level or override auto-buy"],
 				["Shift + click","Buy up to five levels in Manual"],
-				["Auto-buy","Choose a cycle or create a custom one"]])
+				["Auto-buy","Pick a build or set a custom order"]])
 			_reference(right,"Local recruitment",[
 				["1 area","12 spirits/min, army limit 100"],
 				["4 areas","24 spirits/min, army limit 200"],
