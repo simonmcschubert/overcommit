@@ -11,8 +11,10 @@ void fragment() {
 		// Shadows use the sprite silhouette, including openings in the arches.
 		COLOR = vec4(ink.rgb, tex.a * ink.a);
 	} else {
-		float crimson = smoothstep(0.035, 0.20, tex.r - tex.g * 1.85);
-		vec3 dyed = ink.rgb * (0.08 + tex.r * 1.05) + vec3(tex.g * 0.25);
+		// Red enamel can reflect white highlights. Keep warm gold trim undyed.
+		float red = tex.r - max(tex.g,tex.b) - 1.3 * max(0.0,tex.g - tex.b);
+		float crimson = smoothstep(0.04, 0.18, red);
+		vec3 dyed = ink.rgb * (0.02 + tex.r * 0.97 - tex.g * 0.58) + vec3(tex.g * 0.86);
 		COLOR = vec4(mix(tex.rgb, dyed, crimson), tex.a);
 	}
 }

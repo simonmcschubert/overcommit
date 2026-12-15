@@ -152,6 +152,7 @@ func tick() -> void:
 			if u.hp > 0:
 				u.hp = minf(health, u.hp + heal)
 				_march(u,h)
+				u.travel += u.previous.distance_to(u.pos)
 	for h in houses:
 		for i in range(h.army.size()-1,-1,-1):
 			var u := h.army[i]

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://56tw4qo05q8c"
-path="res://.godot/imported/ridge.png-2cd2a9b3c069e5bda69ced66745df424.ctex"
+uid="uid://ppja4d7ol55u"
+path="res://.godot/imported/ruins.webp-e25547fc6030df70ff2ce71bdf840d1e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ridge.png"
-dest_files=["res://.godot/imported/ridge.png-2cd2a9b3c069e5bda69ced66745df424.ctex"]
+source_file="res://art/ruins.webp"
+dest_files=["res://.godot/imported/ruins.webp-e25547fc6030df70ff2ce71bdf840d1e.ctex"]
 
 [params]
 
@@ -36,5 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
+process/size_limit=0
 detect_3d/compress_to=1

@@ -19,6 +19,18 @@ var phase := -1.0
 var markers: Array[Rect2] = []
 var flag_boxes: Dictionary[Vector2, Rect2] = {}
 var trim := StyleBoxFlat.new()
+static var troop := _troop_dot()
+
+# Bake the rim into the minimap dot so even a full army needs one quad per spirit.
+static func _troop_dot() -> GradientTexture2D:
+	var texture := GradientTexture2D.new()
+	texture.gradient = Gradient.new()
+	texture.gradient.offsets = PackedFloat32Array([0.69,0.73,0.96,1.0])
+	texture.gradient.colors = PackedColorArray([Color.WHITE,INK,INK,Color(INK,0)])
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5,0.5)
+	texture.fill_to = Vector2(1,0.5)
+	return texture
 
 func _init(owner: GameCanvas) -> void:
 	canvas = owner
@@ -84,11 +96,10 @@ func _spirits(h: House, source: Vector2) -> int:
 		if h.at_home(u.pos):
 			guards += 1
 			continue
-		var p := _point(u.pos)
+		var p := area.position + u.pos * ratio
 		if h.id==0 and source!=Vector2.INF and u.flag==source:
 			Battlefield.dot(canvas, p, 3.8, GOLD)
-		Battlefield.dot(canvas, p, 2.5, INK)
-		Battlefield.dot(canvas, p, 1.8, color)
+		canvas.draw_texture_rect(troop,Rect2(p.x-2.5,p.y-2.5,5,5),false,color)
 		var distance := p.distance_squared_to(pointer)
 		if distance < 12 * 12:
 			nearby += 1

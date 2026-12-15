@@ -9,8 +9,15 @@ const TILT := sin(ANGLE)
 const MARGIN := Vector2(6,12)
 const MAP_WIDTH := Field.SIZE.x + 2*MARGIN.x
 
-# Reuse one seamless cellular texture for all salt flats.
-static var crust: NoiseTexture2D
+const RIDGES := [
+	preload("res://art/ruins.webp"),
+	preload("res://art/mesa.webp"),
+	preload("res://art/quartz.webp")
+]
+const POOL := preload("res://art/oasis.webp")
+const RELICS := preload("res://art/relics.webp")
+const MOSAIC := Rect2(0,0,320,320)
+var scenery: Node2D
 
 func build(map: Field) -> void:
 	field = map
@@ -32,11 +39,11 @@ func build(map: Field) -> void:
 		for x in range(-padding, int(Field.SIZE.x) + padding + 1):
 			var p := Vector2(x, y)
 			var height := field.altitude(p)
-			var shade := 1.0 + 0.035 * sin(x * 0.26) * cos(y * 0.37) + 0.02 * height
+			var shade := 1.0
 			if not Rect2(Vector2.ZERO, Field.SIZE + Vector2.ONE).has_point(p):
 				shade *= 0.36
-			surface.set_color(Color(shade, shade, shade * 1.05))
-			surface.set_uv(p / 21)
+			surface.set_color(Color(shade, shade, shade))
+			surface.set_uv(p / 46)
 			surface.add_vertex(Vector3(p.x, height, p.y))
 			if x < Field.SIZE.x + padding and y < Field.SIZE.y + padding:
 				var k := (y + padding) * stride + x + padding
@@ -47,23 +54,61 @@ func build(map: Field) -> void:
 	obj.mesh = surface.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://game/moor.gdshader")
-	mat.set_shader_parameter("grain", preload("res://art/meadow.png"))
-	if not crust:
-		var noise := FastNoiseLite.new()
-		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-		noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-		noise.fractal_type = FastNoiseLite.FRACTAL_NONE
-		noise.frequency = 0.024
-		crust = NoiseTexture2D.new()
-		crust.width = 1024
-		crust.height = 1024
-		crust.seamless = true
-		crust.normalize = false
-		crust.noise = noise
-	mat.set_shader_parameter("crust",crust)
-	crust.changed.connect(func(): render_target_update_mode = UPDATE_ONCE)
+	mat.set_shader_parameter("salt", preload("res://art/salt_bed.webp"))
+	mat.set_shader_parameter("phase", field.phase)
 	obj.material_override = mat
 	add_child(obj)
+	# Paint static details into the same viewport as the mesh. Changing the
+	# crop never redraws them, and resizing only scales the saved commands.
+	scenery = Node2D.new()
+	scenery.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(scenery)
+	scenery.draw.connect(_bake)
+
+func _bake() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(field.phase * 1000000)
+	for i in 235:
+		var p := Vector2(rng.randf_range(2,Field.SIZE.x-2),rng.randf_range(2,Field.SIZE.y-2))
+		if field.open_point(p) != p or field.well_at(p):
+			continue
+		if field.homes.any(func(home: Vector2): return p.distance_squared_to(home) < 33):
+			continue
+		var kind := rng.randi_range(1,3)
+		var width := rng.randf_range(0.85,2.4)
+		_relic(p,kind,width)
+		if i % 3 == 0:
+			_relic(p + Vector2(0.57,0.16)*width,1,width*0.68)
+			_relic(p - Vector2(0.67,0.08)*width,2,width*0.53)
+	var ridge := 0
+	for b in field.barriers:
+		var center := relief(b.center)
+		var radius := b.radii * Vector2(1,TILT)
+		var rect := Rect2(center-radius, radius*2)
+		_shade(center+Vector2(-1,0.55),radius*1.65,0.63)
+		if b.lake:
+			scenery.draw_texture_rect(POOL, rect.grow(0.7), false)
+		else:
+			var rock: Texture2D = RIDGES[ridge % RIDGES.size()]
+			ridge += 1
+			rect = rect.grow_side(SIDE_TOP,2.4)
+			var shadow := Rect2(rect.position+Vector2(-1.6,0.75),rect.size)
+			scenery.draw_texture_rect(rock,shadow,false,Color("3c305c99"))
+			scenery.draw_texture_rect(rock,rect,false)
+	for well in field.wells:
+		var radius := Vector2(1,TILT) * Field.WELL_RADIUS
+		var center := relief(well.center)
+		_shade(center,radius*1.45,0.65)
+		scenery.draw_texture_rect_region(RELICS,Rect2(center-radius,radius*2),MOSAIC)
+
+func _relic(p: Vector2, kind: int, width: float) -> void:
+	var at := relief(p)
+	var rect := Rect2(at-Vector2(0.5,0.79)*width,Vector2.ONE*width)
+	_shade(at-Vector2(0.18,0)*width,Vector2(0.86,0.3)*width,0.65)
+	scenery.draw_texture_rect_region(RELICS,rect,Rect2((kind%2)*320,(kind/2)*320,320,320))
+
+func _shade(center: Vector2, radius: Vector2, opacity: float) -> void:
+	scenery.draw_texture_rect(Battlefield.glow,Rect2(center-radius,2*radius),false,Color(0.13,0.08,0.24,opacity))
 
 func view(center: Vector2, width: float, screen: Vector2) -> void:
 	var zoom := clampf(width, 36, minf(82, 88 * TILT * screen.aspect()))
@@ -78,6 +123,9 @@ func view(center: Vector2, width: float, screen: Vector2) -> void:
 	var target := Vector2i(MAP_WIDTH*density, ceili((Field.SIZE.y + 2*MARGIN.y)*TILT*density))
 	if size != target:
 		size = target
+		if scenery:
+			scenery.scale = Vector2.ONE * density
+			scenery.position = Vector2(size)/2 - Field.SIZE/2 * Vector2(1,TILT) * density
 		render_target_update_mode = UPDATE_ONCE
 
 func region(screen: Vector2) -> Rect2:
@@ -86,9 +134,11 @@ func region(screen: Vector2) -> Rect2:
 	var extent := Vector2(zoom_width,zoom_width/screen.aspect())*pixels
 	return Rect2(center-extent/2,extent)
 
+func relief(p: Vector2) -> Vector2:
+	return Vector2(p.x,p.y*TILT - field.altitude(p)*cos(ANGLE))
+
 func project(p: Vector2, screen: Vector2) -> Vector2:
-	var offset := p - focus
-	offset.y = offset.y * TILT - field.altitude(p) * cos(ANGLE)
+	var offset := relief(p) - focus * Vector2(1,TILT)
 	return screen * 0.5 + offset * screen.x / zoom_width
 
 func pick(pixel: Vector2, screen: Vector2) -> Vector2:

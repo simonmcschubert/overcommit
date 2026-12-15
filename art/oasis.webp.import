@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c75a8n4i3cqbd"
-path="res://.godot/imported/big_shadow.png-62c02e651acacf17188a141fec6c909e.ctex"
+uid="uid://blerrmqp55t3x"
+path="res://.godot/imported/oasis.webp-ec3ba7ad8d296c2d54fff0766279a522.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/big_shadow.png"
-dest_files=["res://.godot/imported/big_shadow.png-62c02e651acacf17188a141fec6c909e.ctex"]
+source_file="res://art/oasis.webp"
+dest_files=["res://.godot/imported/oasis.webp-ec3ba7ad8d296c2d54fff0766279a522.ctex"]
 
 [params]
 

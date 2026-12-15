@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://coxme1do3m2ih"
-path="res://.godot/imported/hole_thief.png-836cfa8c64d6ddef18e66eee5b14ca70.ctex"
+uid="uid://rdnp7b8ivkdk"
+path="res://.godot/imported/relics.webp-9186e90a2e5ab0e399276757395b02d8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/hole_thief.png"
-dest_files=["res://.godot/imported/hole_thief.png-836cfa8c64d6ddef18e66eee5b14ca70.ctex"]
+source_file="res://art/relics.webp"
+dest_files=["res://.godot/imported/relics.webp-9186e90a2e5ab0e399276757395b02d8.ctex"]
 
 [params]
 

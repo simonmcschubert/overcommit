@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwibxmga6n525"
-path="res://.godot/imported/plaza.svg-9d9cb86b9cc2b04266ce7a0d85c1cc9c.ctex"
+uid="uid://cvlvm7w8vo1jt"
+path="res://.godot/imported/quartz.webp-3bc1c1b6284b5792e68471ccc3cd50f7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/plaza.svg"
-dest_files=["res://.godot/imported/plaza.svg-9d9cb86b9cc2b04266ce7a0d85c1cc9c.ctex"]
+source_file="res://art/quartz.webp"
+dest_files=["res://.godot/imported/quartz.webp-3bc1c1b6284b5792e68471ccc3cd50f7.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

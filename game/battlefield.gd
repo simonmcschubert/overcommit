@@ -6,14 +6,7 @@ const PALETTE := [
 	Color("ffc125"), Color("4477ff"), Color("f582d5"), Color("ecf1ed"),
 	Color("ff761c"), Color("148b68"), Color("7352ac"), Color("5b2b47")
 ]
-# The sprites are square, with different amounts of clear space below their feet.
-const UNIT_SIZE := [1.90, 1.42, 2.26, 2.24, 2.14]
-const SOLE := [0.48, 0.45, 0.35, 0.25, 0.48]
 const BASE_SIZE := 6.1
-const RIDGE := preload("res://art/ridge.png")
-const PLAZA := preload("res://art/plaza.svg")
-const POOL := preload("res://art/pool.png")
-const OUTCROP := preload("res://art/outcrop.svg")
 const INK := Color("111d2df5")
 const CANDLE := Color("ffe596")
 const SHADE := Color(0.13, 0.09, 0.35, 0.2)
@@ -21,10 +14,11 @@ const WELL_GOLD := Color("ffdb78")
 var unit_type: int = UnitArt.Type.SUN_GATE
 var game: Battle
 var ground: Terrain
+var areas: AreaView
 var alpha := 0.0
+var surface := Sprite2D.new()
 var units := Node2D.new()
 var details := Node2D.new()
-var outcrops := PackedVector4Array()
 var well_rims: Dictionary[Field.Well, PackedVector2Array] = {}
 # Pad both sides of the simulation grid for interpolation at the map edges.
 const STRIDE := int(Field.SIZE.x/Field.CELL)+3
@@ -32,6 +26,8 @@ var population := PackedInt32Array()
 var population_time := -1.0
 var banner_space := PackedVector2Array()
 var visible_units: Array[Spirit] = []
+var poses: Array[Rect2] = []
+var bodies: Array[Rect2] = []
 var depth := PackedVector4Array()
 var rear := PackedVector4Array()
 var visible_bases: Array[House] = []
@@ -103,11 +99,22 @@ func start(sim: Battle) -> void:
 	ground = Terrain.new()
 	add_child(ground)
 	ground.build(sim.field)
+	surface.centered = false
+	surface.region_enabled = true
+	surface.show_behind_parent = true
+	surface.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	surface.texture = ground.get_texture()
+	var opaque := ShaderMaterial.new()
+	opaque.shader = preload("res://game/ground.gdshader")
+	surface.material = opaque
+	add_child(surface)
+	if sim.territories:
+		areas = AreaView.new()
+		areas.build(ground,sim.territories)
 	population.resize(STRIDE*(int(Field.SIZE.y/Field.CELL)+3))
 	banner_space.resize(game.houses.size())
 	for well in game.field.wells:
 		rings[well] = RingView.new()
-	_scatter(sim.field)
 	var dye := ShaderMaterial.new()
 	dye.shader = preload("res://game/cloth.gdshader")
 	units.material = dye
@@ -134,49 +141,11 @@ func _strike(source: Vector2, target: Vector2, team: int, critical: bool) -> voi
 	hit.critical = critical
 	hit.time = game.elapsed
 
-# Cosmetic clusters have their own seed and no effect on paths or match randomness.
-func _scatter(field: Field) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(field.phase * 1000000)
-	for i in 148:
-		var p := Vector2(rng.randf_range(1,Field.SIZE.x-1),rng.randf_range(1,Field.SIZE.y-1))
-		if field.open_point(p) != p or field.well_at(p):
-			continue
-		if field.homes.any(func(home: Vector2): return p.distance_squared_to(home)<36):
-			continue
-		var kind := rng.randi_range(0,2)
-		var width := rng.randf_range(0.84,1.75)
-		outcrops.append(Vector4(p.x,p.y,kind,width))
-		if i % 2 == 0:
-			outcrops.append(Vector4(p.x-0.62*width,p.y+0.18,2,0.6*width))
-			outcrops.append(Vector4(p.x+0.55*width,p.y+0.29,1,0.46*width))
-
-func _landmarks(px: float, screen: Rect2) -> void:
-	var half := screen.size / Vector2(2*px,2*px*Terrain.TILT)
-	var bounds := Rect2(ground.focus-half,2*half).grow(4)
-	for v in outcrops:
-		var place := Vector2(v.x,v.y)
-		if bounds.has_point(place):
-			var w := px*v.w
-			var rect := Rect2(pos(place)-Vector2(0.5,0.7)*w,Vector2.ONE*w)
-			draw_texture_rect_region(OUTCROP,rect,Rect2(v.z*256,0,256,256))
-
 func pos(p: Vector2) -> Vector2:
 	return ground.project(p, size)
 
 func type_for(team: int) -> int:
 	return unit_type if team == 0 else team % UnitArt.NAMES.size()
-
-func _stride(u: Spirit) -> float:
-	return sin((game.elapsed + alpha * Battle.DT) * 8.0 + u.serial * 2.4)
-
-func _height(u: Spirit, kind: int, pixels: float) -> float:
-	var lift := 0.0
-	if kind == UnitArt.Type.SPRINGHEEL:
-		lift = 0.52 * absf(_stride(u))
-	elif u.pos != u.previous:
-		lift = 0.12 * absf(_stride(u))
-	return (UNIT_SIZE[kind] * SOLE[kind] + lift) * pixels
 
 func refresh(fraction: float) -> void:
 	alpha = fraction
@@ -251,30 +220,24 @@ func banner_position(h: House) -> Vector2:
 func _draw() -> void:
 	var scale_px := size.x / ground.zoom_width
 	var screen := Rect2(Vector2.ZERO, size)
-	draw_texture_rect_region(ground.get_texture(), screen, ground.region(size))
-	_landmarks(scale_px,screen)
+	var region := ground.region(size)
+	surface.region_rect = region
+	surface.scale = size / region.size
 	if game is Conquest:
-		AreaView.field(self,game,scale_px)
+		areas.field(self,game,scale_px)
 		return
 	for b in game.field.barriers:
-		var radius := b.radii * Vector2(1.0,Terrain.TILT) * scale_px
-		var frame := Rect2(pos(b.center) - radius, 2 * radius)
-		if not screen.intersects(frame.grow(scale_px * 6)):
+		if not b.lake:
 			continue
-		_glow(frame.get_center()+Vector2(-1,0.6)*scale_px,radius*1.6,Color("713a6c45"))
-		if b.lake:
-			draw_texture_rect(POOL, frame.grow(scale_px * 0.7), false)
-			for i in 9:
-				var p := Vector2.from_angle(2.4*i) * radius * (0.25 + 0.055*i)
-				var glint := sin((game.elapsed + alpha*Battle.DT)*2.7 + i*11.4)
-				if glint > 0.08:
-					_star(frame.get_center()+p,glint*6,Color(Color.WHITE,glint))
-		else:
-			frame.position.y -= 2.1 * scale_px
-			frame.size.y += 2.1 * scale_px
-			var shade := Rect2(frame.position + Vector2(-1.6, 0.75) * scale_px, frame.size)
-			draw_texture_rect(RIDGE, shade, false, UnitArt.SHADE)
-			draw_texture_rect(RIDGE, frame, false)
+		var radius := b.radii * Vector2(1,Terrain.TILT) * scale_px
+		var center := pos(b.center)
+		if not screen.intersects(Rect2(center-radius,2*radius)):
+			continue
+		for i in 9:
+			var p := Vector2.from_angle(2.4*i) * radius * (0.25 + 0.055*i)
+			var glint := sin((game.elapsed + alpha*Battle.DT)*2.7 + i*11.4)
+			if glint > 0.08:
+				_star(center+p,glint*6,Color(Color.WHITE,glint))
 	for well in game.field.wells:
 		_draw_well(well, scale_px)
 	visible_bases.clear()
@@ -289,7 +252,7 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, radius, SHADE)
 		if h.hp > 0:
 			var plaza := Vector2.ONE*radius
-			draw_texture_rect(PLAZA,Rect2(-plaza, 2*plaza),false)
+			draw_texture_rect_region(Terrain.RELICS,Rect2(-plaza, 2*plaza),Terrain.MOSAIC)
 		draw_arc(Vector2.ZERO, radius, 0, TAU, 64, color if h.hp > 0 else Color.DIM_GRAY, 3, true)
 		draw_set_transform(Vector2.ZERO)
 		if h.hp > 0:
@@ -366,11 +329,6 @@ func on_base(h: House, point: Vector2) -> bool:
 	var px := size.x / ground.zoom_width
 	return Rect2(pos(h.home) - Vector2(3.2, 5.5) * px, Vector2(6.4, 6.8) * px).has_point(point)
 
-# Project each cutout onto the salt in the same direction, even when it turns.
-func _shadow(texture: Texture2D, at: Vector2, width: float, sole: float, facing := 1.0) -> void:
-	units.draw_set_transform_matrix(Transform2D(Vector2(facing, 0), Vector2(0.93, -0.52), at))
-	units.draw_texture_rect(texture, Rect2(-width * 0.5, -width * sole, width, width), false, UnitArt.SHADE)
-
 # Blend the four nearest cell counts to keep ranks legible across cell edges.
 func _density(at: Vector2) -> float:
 	var grid := at.clamp(Vector2.ZERO,Field.SIZE) / Field.CELL + Vector2(0.5,0.5)
@@ -383,74 +341,88 @@ func _density(at: Vector2) -> float:
 func _paint_armies() -> void:
 	var pixels := size.x / ground.zoom_width
 	var extent := pixels * BASE_SIZE
+	var now := game.elapsed + alpha*Battle.DT
 	visible_units.clear()
+	bodies.clear()
+	poses.clear()
 	depth.clear()
 	rear.clear()
 	var half := Vector2(size.x, size.y / Terrain.TILT) / (2 * pixels)
 	# Include the projected shadows, terrain relief and interpolation at the edges.
 	var view := Rect2(ground.focus - half, 2 * half).grow(10)
 	var viewport := Rect2(Vector2.ZERO, size).grow(pixels * 5)
+	var origin := size/2 - ground.focus * Vector2(1,Terrain.TILT) * pixels
 	for h in game.houses:
 		if h.hp <= 0:
 			continue
 		var kind := type_for(h.id)
+		var full := UnitArt.body(kind,pixels)
 		var home := pos(h.home)
 		var front := home.y
 		if h in visible_bases:
-			_shadow(UnitArt.BASES[kind], home, extent, 0.87)
+			units.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(0.93,-0.52),home))
+			var rect := Rect2(-extent*0.5,-extent*0.87,extent,extent)
+			units.draw_texture_rect(UnitArt.BASES[kind],rect,false,UnitArt.SHADE)
 			front += _density(h.home)*pixels*3.0
 		for u in h.army:
 			if not view.has_point(u.pos):
 				continue
 			var place := u.previous.lerp(u.pos,alpha)
-			var at := pos(place)
+			var at := origin + ground.relief(place)*pixels
 			if not viewport.has_point(at):
 				continue
 			# Native vector sorting orders by screen y, then x, then the unit index.
 			# Only scale the cutout. Its feet, path and combat positions stay fixed.
 			var ratio := 1.0 - 0.55 * _density(place)
-			var point := Vector4(at.y - _height(u,kind,pixels*ratio), at.x, visible_units.size(), ratio)
-			var idle := u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin
-			if idle and not game.territories and at.y < front and h.at_home(u.pos):
+			var point := Vector4(at.y, at.x, visible_units.size(), ratio)
+			if not areas and at.y < front and u.waypoints.is_empty() and u.cooldown <= 0 and not u.rejoin and h.at_home(u.pos):
 				rear.append(point)
 			else:
 				depth.append(point)
 			visible_units.append(u)
+			var pose := UnitArt.pose(kind,u,now,alpha)
+			poses.append(pose)
+			var body := Rect2(full.position*ratio,full.size*ratio)
+			# Deep inside a mass of troops the cast shadows cover each other.
+			# Fade them before skipping that pass, keeping the wolf emblem.
 			if kind == UnitArt.Type.BIG_SHADOW:
 				units.draw_set_transform(at)
 				var wolf := Rect2(Vector2(-3.55, -0.15) * pixels*ratio, Vector2(3.6, 2.0) * pixels*ratio)
 				units.draw_texture_rect(UnitArt.WOLF, wolf, false, UnitArt.SHADE)
-			else:
-				_shadow(UnitArt.UNITS[kind], at, pixels * ratio * UNIT_SIZE[kind], 0.5 + SOLE[kind], -u.face)
-	_paint_spirits(rear,pixels,true)
+			elif ratio > 0.65:
+				units.draw_set_transform_matrix(Transform2D(Vector2(-u.face,0),Vector2(0.75,-0.41),at))
+				var shadow := Color(UnitArt.SHADE,0.45*smoothstep(0.65,0.9,ratio))
+				units.draw_texture_rect_region(UnitArt.SPIRITS,body,pose,shadow)
+			body.position += at
+			body.size.x *= -u.face
+			bodies.append(body)
+	units.draw_set_transform(Vector2.ZERO)
+	_paint_spirits(rear,true)
 	for h in visible_bases:
 		var rect := Rect2(pos(h.home) - Vector2(0.5, 0.87) * extent, Vector2.ONE * extent)
 		var base: Texture2D = UnitArt.BASES[type_for(h.id)]
 		units.draw_texture_rect(base,rect.grow(3),false,Color("221424a6"))
 		units.draw_texture_rect(base, rect, false, PALETTE[h.id])
-	_paint_spirits(depth,pixels)
+	_paint_spirits(depth)
 	_paint_fallen(pixels,view)
 	depth.append_array(rear)
 
-func _paint_spirits(layer: PackedVector4Array, pixels: float, behind := false) -> void:
+func _paint_spirits(layer: PackedVector4Array, behind := false) -> void:
 	layer.sort()
 	for point in layer:
-		var u := visible_units[int(point.z)]
-		var kind := type_for(u.team)
-		var w: float = pixels * point.w * UNIT_SIZE[kind]
-		var lean := _stride(u) * 0.09 if u.pos != u.previous else 0.0
-		units.draw_set_transform(Vector2(point.y, point.x), lean, Vector2(-u.face, 1))
-		var rect := Rect2(-w * 0.5, -w * 0.5, w, w)
-		units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,PALETTE[u.team])
+		var index := int(point.z)
+		var u := visible_units[index]
+		var pose := poses[index]
+		var rect := bodies[index]
+		units.draw_texture_rect_region(UnitArt.SPIRITS,rect,pose,PALETTE[u.team])
 		# The cloth shader uses translucent ink as a silhouette mask.
 		if u in hurt:
 			var age := maxf(0,game.elapsed+Battle.DT*alpha-hurt[u])
-			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color("fff9e6",0.78*(1-age/0.08)))
+			units.draw_texture_rect_region(UnitArt.SPIRITS,rect,pose,Color("fff9e6",0.78*(1-age/0.08)))
 		elif behind and point.w < 0.9:
 			var shade := smoothstep(-1.0,6.0,game.houses[u.team].home.y-u.pos.y)
 			var tint := Color("242041",shade*(1-point.w)*0.84)
-			units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,tint)
-	units.draw_set_transform(Vector2.ZERO)
+			units.draw_texture_rect_region(UnitArt.SPIRITS,rect,pose,tint)
 
 # Only the silhouette lingers. Fallen spirits leave the simulation immediately.
 func _paint_fallen(px: float, view: Rect2) -> void:
@@ -461,12 +433,12 @@ func _paint_fallen(px: float, view: Rect2) -> void:
 		if t >= 1:
 			continue
 		var kind := type_for(u.team)
-		var w: float = px*(1-0.55*_density(u.pos))*UNIT_SIZE[kind]
 		var scale_xy := Vector2(-u.face*(1+0.12*sin(t*PI)),1-t*t)
 		units.draw_set_transform(pos(u.pos),0,scale_xy)
-		var rect := Rect2(-w*0.5,-w*(0.5+SOLE[kind]),w,w)
+		var rect := UnitArt.body(kind,px*(1-0.55*_density(u.pos)))
 		var tint := Color.WHITE.lerp(PALETTE[u.team],smoothstep(0,0.65,t))
-		units.draw_texture_rect(UnitArt.UNITS[kind],rect,false,Color(tint,0.96*(1-t*t)))
+		var pose := UnitArt.pose(kind,u,hurt[u],1.0)
+		units.draw_texture_rect_region(UnitArt.SPIRITS,rect,pose,Color(tint,0.96*(1-t*t)))
 	units.draw_set_transform(Vector2.ZERO)
 
 func _paint_details() -> void:
@@ -493,7 +465,7 @@ func _paint_details() -> void:
 		var health := vitality[u.team]
 		if u.hp < health:
 			var width := 24*point.w
-			var bar := Rect2(point.y - width/2, point.x - px * point.w * 1.18, width, 3)
+			var bar := Rect2(point.y - width/2, point.x - px * point.w * UnitArt.HEIGHT[type_for(u.team)], width, 3)
 			details.draw_rect(bar.grow(1), Color("1f1211"))
 			bar.size.x *= u.hp / health
 			details.draw_rect(bar, PALETTE[u.team])

@@ -432,6 +432,7 @@ func _hit(u: Spirit, h: House, closest: Spirit, objective: House = null) -> void
 	var damage := 10.0 * (1.0 + h.bonus(Stat.DAMAGE)) * (2 if critical else 1)
 	u.cooldown += 1.0 / (1.0 + h.bonus(Stat.ATTACK))
 	u.cooldown = maxf(u.cooldown, 0.1)
+	u.struck_at = elapsed
 	struck.emit(u.pos, to, h.id, critical)
 	if closest:
 		# A successful chase shouldn't make us back away from the next enemy.
@@ -486,6 +487,7 @@ func tick() -> void:
 		for u in h.army:
 			if u.hp > 0:
 				_act(u, h)
+				u.travel += u.previous.distance_to(u.pos)
 	for h in houses:
 		for i in range(h.army.size() - 1, -1, -1):
 			if h.army[i].hp <= 0:

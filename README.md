@@ -2,7 +2,7 @@
 
 An offline real-time strategy game for Linux. Command the red army against 1–11 rivals on the salt flats. Choose **Classic** to destroy rival sanctuaries or **Area Control** to conquer the map. The game remembers your choice and starts on Classic for new players.
 
-![The selected gold flag has four spirits ready and one guard, while a second group attacks a rival sanctuary](docs/battle.png)
+![Red arches and green Springheels meet on both shores of a lagoon between two sanctuaries](docs/battle.png)
 
 ## Play
 
@@ -21,7 +21,7 @@ Open **How to play** for a short illustrated guide. During a battle, **Controls*
 
 ## Area Control
 
-![Four armies fighting in a neutral area, with the next crossings and troop counts visible on the minimap](docs/area-control.png)
+![An army of red arches fights for a rival area between two crystal ridges](docs/area-control.png)
 
 Each army starts with five spirits and one area. The rest of the map is neutral. There are four areas per player, with a minimum of twelve. Higher **Terrain** settings close more borders with lakes and ridges. Paired chevrons mark open crossings.
 
@@ -152,15 +152,20 @@ Ten minutes of passive income gives you 600 gold. That buys 54 levels in one sta
 
 ## Development
 
-Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and team-colored sprites. The game uses AI-generated art and original vector graphics. The heading font is DejaVu Serif. Its [font notice](art/DejaVuSerif.txt) is included in the game.
+Built with Godot 4.5.1 and GDScript. The game uses a fixed 10 Hz simulation with interpolated motion, a 3D terrain mesh and team-colored sprites. The game uses AI-generated art, pre-rendered 3D models and original vector graphics. The heading font is DejaVu Serif. Its [font notice](art/DejaVuSerif.txt) is included in the game.
 
 ```sh
 godot --headless --import
 godot --headless --script tests/run.gd
 godot --headless --script tests/balance.gd -- 5
 godot --headless --script tests/balance.gd -- 5 areas
+godot --disable-vsync --audio-driver Dummy --script tests/render.gd
 godot
 ```
+
+The rendering benchmark needs a display. It runs Classic and Area Control matches, then marches 480 and 2,400 spirits across the screen. Each scene warms up for 60 frames and measures 240 frames while panning. Compare median and 95th percentile frame times at the same window size and with the same graphics driver. Lower times are better.
+
+The five spirits share [one sprite sheet](art/spirits.png). Each model has three rows of 16 frames for walking, idling and striking. Walking follows the distance each spirit travels. The other poses follow the match clock, so pausing freezes them too. [UnitArt](game/unit_art.gd) sets each model's stride length, foot position and crop. The terrain texture includes sunlight, cloud shadows, vegetation, ruins and Classic obstacles. Area Control caches its border shapes and draws the visible territories over the terrain.
 
 The balance run plays five sets of seeded 8, 10 and 12 player bot matches, reporting levels at eight minutes, winning builds, match lengths and any unfinished after 15 simulated minutes. To export, install the matching Linux x86-64 release template and run `./linux/build.sh`. Set `GODOT` to override the editor executable. The archive is written under `build/`.
 
