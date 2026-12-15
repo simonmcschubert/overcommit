@@ -1,24 +1,29 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
-uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D crust : repeat_enable, filter_linear_mipmap;
-varying vec3 sand;
-varying float shelf;
+uniform sampler2D salt : source_color, repeat_enable, filter_linear_mipmap;
+uniform float phase;
+varying vec3 light;
+varying float basin;
 
 void vertex() {
-	// Tint the mesh once per vertex. Only the fine salt detail needs per-pixel sampling.
-	float h = VERTEX.y * 0.32 + 0.15;
-	sand = mix(vec3(0.83, 0.57, 0.61), vec3(0.96, 0.74, 0.64), smoothstep(-0.7, 0.3, h));
-	sand = mix(sand, vec3(0.97, 0.84, 0.76), smoothstep(0.28, 0.74, h));
-	shelf = smoothstep(-0.25, 0.45, h);
+	// Low ridges catch warm light. A broad band of cloud shade crosses the flats.
+	vec2 p = VERTEX.xz;
+	float clouds = sin(p.x * 0.13 - p.y * 0.17 + phase) +
+		0.53 * sin(p.x * 0.24 + p.y * 0.09) + 0.32 * cos(p.y * 0.38 + phase);
+	float sun = smoothstep(-1.38, 0.24, clouds + VERTEX.y * 0.4);
+	float slope = dot(NORMAL.xz, vec2(0.85, -0.5));
+	light = mix(vec3(0.57,0.65,0.87), vec3(1.09,1.04,0.98), sun) + slope * 0.55;
+	basin = 1.0 - smoothstep(-1.6, 0.3, VERTEX.y);
 }
 
 void fragment() {
-	float fine = texture(grain, UV).r;
-	float vein = texture(crust, UV * 0.56).r;
-	float salt = (1.0 - smoothstep(0.007, 0.032, vein)) * shelf;
-	// Wind leaves long, broken streaks across the lower flats.
-	float drift = texture(grain, UV * vec2(0.38, 1.8) + vec2(0.0, sin(UV.x * 4.0) * 0.13)).r;
-	float bands = smoothstep(0.32, 0.55, drift) * (1.0 - shelf);
-	ALBEDO = (sand + (fine - 0.34) * 0.145 + salt * 0.062 + bands * vec3(0.09,0.065,0.05)) * COLOR.rgb;
+	// Crossfade two scales at tile boundaries so no straight seams repeat.
+	vec2 uv = UV + vec2(phase, 0.0);
+	vec2 edge = abs(fract(uv) - 0.5);
+	float seam = smoothstep(0.33, 0.5, max(edge.x, edge.y));
+	vec2 detail = abs(fract(uv * 0.5 + 0.25) * 2.0 - 1.0) * 0.92 + 0.04;
+	vec3 sand = mix(texture(salt, uv).rgb, texture(salt, detail.yx).rgb, seam);
+	vec3 mineral = vec3(0.42, 0.65, 0.66) * (sand.g + 0.36);
+	sand = mix(sand, mineral, basin * 0.54);
+	ALBEDO = sand * light * COLOR.rgb;
 }

@@ -258,7 +258,7 @@ func _unit_choice(i: int, box: Rect2) -> void:
 		draw_texture_rect(UnitArt.WOLF,Rect2(unit.position+Vector2(-4,34),Vector2(90,47)),false,UnitArt.SHADE)
 		unit = unit.grow(-13)
 		unit.position += Vector2(24,-14)
-	draw_texture_rect(UnitArt.UNITS[i],unit,false)
+	draw_texture_rect_region(UnitArt.SPIRITS,unit.grow(12),UnitArt.portrait(i))
 	draw_rect(Rect2(box.position.x,box.end.y-50,box.size.x,50), Color("883424") if chosen else TILE)
 	_text(UnitArt.NAMES[i],Vector2(center.x,box.end.y-25),20,IVORY if chosen else LIGHT,bold)
 	draw_rect(box,GOLD if chosen or over else LINE,false,3 if chosen else 1)
@@ -345,7 +345,8 @@ func _lesson(i: int, box: Rect2) -> void:
 		for j in 3:
 			var width := 116 if j==2 else 78
 			var offset: Vector2 = [Vector2(-55,-20),Vector2(54,-20),Vector2(0,23)][j]
-			draw_texture_rect(UnitArt.UNITS[kind], Rect2(p+offset-Vector2.ONE*width/2,Vector2.ONE*width),false)
+			var rect := Rect2(p+offset-Vector2.ONE*width/2,Vector2.ONE*width)
+			draw_texture_rect_region(UnitArt.SPIRITS,rect.grow(11),UnitArt.portrait(kind))
 	_text(["Defend home","Claim gold","Break their stone"][i],center+Vector2(0,57),25,IVORY,SERIF)
 	var tips := [
 		["Your red sanctuary spawns","spirits. Keep some home","to fend off raids."],

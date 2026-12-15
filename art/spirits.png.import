@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctxoaytiihg4i"
-path="res://.godot/imported/sun_gate.png-5c643784bc51422f89d650480511484d.ctex"
+uid="uid://ciop8n3yjhkwd"
+path="res://.godot/imported/spirits.png-1a840186da7e39f76f5d935680525ab7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/sun_gate.png"
-dest_files=["res://.godot/imported/sun_gate.png-5c643784bc51422f89d650480511484d.ctex"]
+source_file="res://art/spirits.png"
+dest_files=["res://.godot/imported/spirits.png-1a840186da7e39f76f5d935680525ab7.ctex"]
 
 [params]
 

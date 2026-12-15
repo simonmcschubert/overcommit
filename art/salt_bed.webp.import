@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dp6t8nym7uf6s"
-path="res://.godot/imported/uprooted.png-b18bf41b27ee9a4907df6621e4549064.ctex"
+uid="uid://5nak38tcufsc"
+path="res://.godot/imported/salt_bed.webp-3c81389dba03a430b26b59431c42a310.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/uprooted.png"
-dest_files=["res://.godot/imported/uprooted.png-b18bf41b27ee9a4907df6621e4549064.ctex"]
+source_file="res://art/salt_bed.webp"
+dest_files=["res://.godot/imported/salt_bed.webp-3c81389dba03a430b26b59431c42a310.ctex"]
 
 [params]
 

@@ -21,6 +21,7 @@ func _run() -> void:
 	await _terrain()
 	await _settings()
 	await _unit_types()
+	_spirit_motion()
 	_battle_cursor()
 	_updates()
 	_navigation()
@@ -209,6 +210,36 @@ func _unit_types() -> void:
 	fresh.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+func _spirit_motion() -> void:
+	var atlas := Rect2(Vector2.ZERO,UnitArt.SPIRITS.get_size())
+	var u := Spirit.new(1,0,Vector2.ZERO,60)
+	for kind in UnitArt.NAMES.size():
+		u.pos = Vector2.RIGHT * Battle.SPEED * Battle.DT
+		u.travel = u.pos.x
+		var start := UnitArt.pose(kind,u,1.0,0.0)
+		var end := UnitArt.pose(kind,u,1.1,1.0)
+		check(start != end, "A stride advances between simulation ticks")
+		check(end == UnitArt.pose(kind,u,5.0,1.0), "Walking follows distance, independent of the clock")
+		u.pos = Vector2.ZERO
+		var idle := UnitArt.pose(kind,u,1.1,1.0)
+		u.struck_at = 1.1
+		var strike := UnitArt.pose(kind,u,1.1,1.0)
+		check(start.position.y < idle.position.y and idle.position.y < strike.position.y,
+			"Walking, idle and strike have separate poses")
+		check(UnitArt.pose(kind,u,1.7,1.0).position.y == idle.position.y, "Strike returns to idle")
+		u.pos = Vector2.RIGHT * Battle.SPEED * Battle.DT
+		check(UnitArt.pose(kind,u,1.2,1.0) == end, "A full step resumes walking after a strike")
+		for pose in [start,end,idle,strike,UnitArt.portrait(kind)]:
+			check(atlas.encloses(pose), "Spirit frames stay inside the atlas")
+		u.struck_at = -1.0
+	for sim: Battle in [Battle.new(2,81),Conquest.new(2,81)]:
+		var walker := sim.houses[0].army[0]
+		if not sim.territories:
+			sim.order([walker],sim.houses[1].home)
+		sim.tick()
+		check(walker.travel > 0 and is_equal_approx(walker.travel,walker.previous.distance_to(walker.pos)),
+			"Both modes advance the stride by the actual movement")
+
 func _battle_cursor() -> void:
 	var ui := GameUI.new()
 	root.add_child(ui)
@@ -321,6 +352,9 @@ func _contacts() -> void:
 	sim.tick()
 	check(u.hp == 50 and enemy.hp == 50, "Opponents fight across a cell boundary")
 	check(u.pos.distance_to(enemy.pos) > 0.4, "Neighbors across the boundary separate")
+	for attacker in [u,enemy]:
+		var pose := UnitArt.pose(0,attacker,sim.elapsed,0.5)
+		check(pose.position.y >= 2*UnitArt.CELL, "Crowd separation preserves the strike pose")
 	enemy.pos = sim.houses[1].home
 	var before := u.pos
 	sim.tick()

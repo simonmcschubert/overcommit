@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://m4eiwy3f1mt2"
-path="res://.godot/imported/meadow.png-9e5ecdb2c394778b720df8314cd89602.ctex"
+uid="uid://c1wanuuis3uo"
+path="res://.godot/imported/mesa.webp-f4fc02341aba6820ad007fdf77fbccce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/meadow.png"
-dest_files=["res://.godot/imported/meadow.png-9e5ecdb2c394778b720df8314cd89602.ctex"]
+source_file="res://art/mesa.webp"
+dest_files=["res://.godot/imported/mesa.webp-f4fc02341aba6820ad007fdf77fbccce.ctex"]
 
 [params]
 

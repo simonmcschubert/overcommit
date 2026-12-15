@@ -18,6 +18,10 @@ var cooldown := 0.0
 var face := 1.0
 var serial: int
 
+# Animation follows simulation time, including pause and missed frames.
+var travel := 0.0
+var struck_at := -1.0
+
 func _init(id: int, faction: int, at: Vector2, health: float) -> void:
 	serial = id
 	team = faction
